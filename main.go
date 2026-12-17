@@ -1,0 +1,129 @@
+package main
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+)
+
+//go:embed index.html
+var embeddedIndexHTML []byte
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: continuant <serve|device> [flags]")
+		os.Exit(2)
+	}
+
+	var err error
+	switch os.Args[1] {
+	case "serve":
+		err = runServe(os.Args[2:])
+	case "device":
+		err = runDevice(os.Args[2:])
+	default:
+		fmt.Fprintf(os.Stderr, "unknown command %q\nusage: continuant <serve|device> [flags]\n", os.Args[1])
+		os.Exit(2)
+	}
+
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "continuant: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func runServe(args []string) error {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	listenAddr := fs.String("listen", "127.0.0.1:8080", "HTTP listen address")
+	dataDir := fs.String("data", "./data", "persistent data directory")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	if fs.NArg() != 0 {
+		return fmt.Errorf("unexpected arguments: %v", fs.Args())
+	}
+
+	ownerToken := os.Getenv("CONTINUANT_TOKEN")
+	deviceToken := os.Getenv("CONTINUANT_DEVICE_TOKEN")
+	if err := validateServerTokens(ownerToken, deviceToken); err != nil {
+		return err
+	}
+
+	if _, err := brainLoadConfig(); err != nil {
+		return err
+	}
+
+	store, err := openStore(*dataDir, time.Now)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if cerr := store.Close(); cerr != nil {
+			log.Printf("continuant: close store: %v", cerr)
+		}
+	}()
+
+	if err := store.Recover(deviceToken != ""); err != nil {
+		return fmt.Errorf("recover store: %w", err)
+	}
+
+	srv, err := newServer(store, ServerConfig{
+		OwnerToken:  ownerToken,
+		DeviceToken: deviceToken,
+		UIHTML:      embeddedIndexHTML,
+	})
+	if err != nil {
+		return err
+	}
+
+	ln, err := net.Listen("tcp", *listenAddr)
+	if err != nil {
+		return fmt.Errorf("listen %s: %w", *listenAddr, err)
+	}
+
+	httpSrv := &http.Server{
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 16,
+	}
+
+	srv.Start()
+	defer srv.Close()
+
+	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	errCh := make(chan error, 1)
+	go func() {
+		log.Printf("continuant: listening on %s", ln.Addr().String())
+		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+
+	select {
+	case err := <-errCh:
+		return err
+	case <-sigCtx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = httpSrv.Shutdown(shutdownCtx)
+		return <-errCh
+	}
+}

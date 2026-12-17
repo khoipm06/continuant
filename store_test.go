@@ -1,0 +1,603 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestStoreSingleInstanceAndPermissions(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	base := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+
+	s1, err := openStore(dir, func() time.Time { return base })
+	if err != nil {
+		t.Fatalf("openStore first: %v", err)
+	}
+	defer s1.Close()
+
+	if _, err := s1.CreateGoal("Watch releases", "https://example.com/releases", 300, false); err != nil {
+		t.Fatalf("CreateGoal: %v", err)
+	}
+
+	// Verify owner-private permissions.
+	for _, check := range []struct {
+		path string
+		want os.FileMode
+	}{
+		{dir, 0o700},
+		{filepath.Join(dir, "continuant.lock"), 0o600},
+		{filepath.Join(dir, "state.json"), 0o600},
+	} {
+		info, err := os.Stat(check.path)
+		if err != nil {
+			t.Fatalf("stat %s: %v", check.path, err)
+		}
+		if got := info.Mode().Perm(); got != check.want {
+			t.Fatalf("%s perm = %o, want %o", check.path, got, check.want)
+		}
+	}
+
+	// Second instance on the same directory must fail.
+	if s2, err := openStore(dir, nil); !errors.Is(err, errStoreLocked) {
+		if s2 != nil {
+			_ = s2.Close()
+		}
+		t.Fatalf("second openStore err = %v, want errStoreLocked", err)
+	}
+
+	// Closing the first releases the lock.
+	if err := s1.Close(); err != nil {
+		t.Fatalf("Close first: %v", err)
+	}
+	s2, err := openStore(dir, func() time.Time { return base })
+	if err != nil {
+		t.Fatalf("reopen after close: %v", err)
+	}
+	defer s2.Close()
+
+	goals := s2.ListGoals()
+	if len(goals) != 1 || goals[0].Goal != "Watch releases" {
+		t.Fatalf("reloaded goals = %+v, want 1 goal", goals)
+	}
+}
+
+func TestStoreRestartRecovery(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+
+	s, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+
+	gRun, err := s.CreateGoal("running goal", "", 300, false)
+	if err != nil {
+		t.Fatalf("create running goal: %v", err)
+	}
+	gWait, err := s.CreateGoal("waiting goal", "", 300, true)
+	if err != nil {
+		t.Fatalf("create waiting goal: %v", err)
+	}
+	gPause, err := s.CreateGoal("paused goal", "", 300, false)
+	if err != nil {
+		t.Fatalf("create paused goal: %v", err)
+	}
+	gFail, err := s.CreateGoal("failed goal", "", 300, false)
+	if err != nil {
+		t.Fatalf("create failed goal: %v", err)
+	}
+
+	if _, _, err := s.PauseGoal(gPause.ID); err != nil {
+		t.Fatalf("PauseGoal: %v", err)
+	}
+
+	// Claim goals into running, waiting, failed.
+	claimed := map[string]GoalRecord{}
+	for i := 0; i < 3; i++ {
+		rec, ok, err := s.ClaimDueGoal()
+		if err != nil || !ok {
+			t.Fatalf("ClaimDueGoal %d: ok=%v err=%v", i, ok, err)
+		}
+		claimed[rec.ID] = rec
+	}
+
+	waitRec := claimed[gWait.ID]
+	job, applied, err := s.CommitWaitingJob(waitRec.ID, waitRec.Revision, ReviewSession{Steps: 1, Evidence: "prior"}, "notes.md")
+	if err != nil || !applied {
+		t.Fatalf("CommitWaitingJob: applied=%v err=%v", applied, err)
+	}
+	failRec := claimed[gFail.ID]
+	if applied, err := s.CommitFailure(failRec.ID, failRec.Revision, "boom"); err != nil || !applied {
+		t.Fatalf("CommitFailure: applied=%v err=%v", applied, err)
+	}
+	// gRun remains in running state (simulating crash mid-review).
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Reopen with device configured: running->ready, waiting stays waiting with same job ID, paused/failed preserved.
+	now = now.Add(time.Minute)
+	s2, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	if err := s2.Recover(true); err != nil {
+		t.Fatalf("Recover(true): %v", err)
+	}
+
+	byID := map[string]GoalView{}
+	for _, g := range s2.ListGoals() {
+		byID[g.ID] = g
+	}
+	if byID[gRun.ID].State != coordStateReady {
+		t.Fatalf("running goal state = %q, want ready", byID[gRun.ID].State)
+	}
+	if byID[gWait.ID].State != coordStateWaiting || !byID[gWait.ID].Device || byID[gWait.ID].Pending != "notes.md" || byID[gWait.ID].Next != "" {
+		t.Fatalf("waiting goal = %+v, want waiting with device=true, pending=notes.md, next=''", byID[gWait.ID])
+	}
+	if byID[gPause.ID].State != coordStatePaused {
+		t.Fatalf("paused goal state = %q, want paused", byID[gPause.ID].State)
+	}
+	if byID[gFail.ID].State != coordStateFailed || byID[gFail.ID].Error != "boom" {
+		t.Fatalf("failed goal = %+v, want failed/boom", byID[gFail.ID])
+	}
+
+	leasedID, leasedPath, ok := s2.LeaseDeviceJob(30 * time.Second)
+	if !ok || leasedID != job.ID || leasedPath != "notes.md" {
+		t.Fatalf("LeaseDeviceJob after restart = (%q, %q, %v), want (%q, notes.md, true)", leasedID, leasedPath, ok, job.ID)
+	}
+
+	// Recover with hasDevice=false fails waiting goal cleanly.
+	if err := s2.Recover(false); err != nil {
+		t.Fatalf("Recover(false): %v", err)
+	}
+	for _, g := range s2.ListGoals() {
+		if g.ID == gWait.ID {
+			if g.State != coordStateFailed || !strings.Contains(g.Error, "device") {
+				t.Fatalf("waiting goal without device = %+v, want failed with device error", g)
+			}
+		}
+	}
+	_ = s2.Close()
+}
+
+func TestStoreDuplicateReportsAndHistoryCap(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
+	s, err := openStore(dir, func() time.Time { return now })
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+	defer s.Close()
+
+	_, err = s.CreateGoal("track status", "", 60, false)
+	if err != nil {
+		t.Fatalf("CreateGoal: %v", err)
+	}
+
+	commit := func(text string) {
+		t.Helper()
+		rec, ok, err := s.ClaimDueGoal()
+		if err != nil || !ok {
+			t.Fatalf("ClaimDueGoal: ok=%v err=%v", ok, err)
+		}
+		applied, err := s.CommitReport(rec.ID, rec.Revision, text, "")
+		if err != nil || !applied {
+			t.Fatalf("CommitReport: applied=%v err=%v", applied, err)
+		}
+		now = now.Add(61 * time.Second)
+	}
+
+	commit("Status: green\nAll checks pass.")
+	commit("  Status: green\r\nAll checks pass.  ")
+
+	goals := s.ListGoals()
+	if len(goals[0].History) != 1 {
+		t.Fatalf("duplicate report appended history: len=%d", len(goals[0].History))
+	}
+
+	// Exceed history cap and verify bounded retention.
+	for i := 0; i < coordMaxHistoryEntries+10; i++ {
+		commit("Update " + time.Duration(i).String())
+	}
+	goals = s.ListGoals()
+	if len(goals[0].History) != coordMaxHistoryEntries {
+		t.Fatalf("history len = %d, want %d", len(goals[0].History), coordMaxHistoryEntries)
+	}
+}
+
+func TestStoreCorruptStateReturnsError(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		content string
+	}{
+		{"invalid_json", "{not valid json"},
+		{"empty_file", ""},
+		{"unsupported_version", `{"version":99,"goals":[]}`},
+		{"missing_goal_id", `{"version":1,"goals":[{"goal":"x"}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte(tc.content), 0o600); err != nil {
+				t.Fatalf("write corrupt state: %v", err)
+			}
+			if s, err := openStore(dir, nil); err == nil {
+				_ = s.Close()
+				t.Fatalf("expected error loading corrupt state (%s), got nil", tc.name)
+			}
+		})
+	}
+}
+
+func TestStoreExistingDirPermissionsAndSymlinkRejection(t *testing.T) {
+	t.Run("existing_0755_dir_preserved", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatalf("chmod: %v", err)
+		}
+		s, err := openStore(dir, nil)
+		if err != nil {
+			t.Fatalf("openStore on existing 0755 dir: %v", err)
+		}
+		_ = s.Close()
+		info, err := os.Stat(dir)
+		if err != nil {
+			t.Fatalf("stat: %v", err)
+		}
+		if info.Mode().Perm() != 0o755 {
+			t.Fatalf("existing dir perm mutated to %04o, want 0755", info.Mode().Perm())
+		}
+	})
+
+	t.Run("reject_group_and_world_writable_dir", func(t *testing.T) {
+		for _, mode := range []os.FileMode{0o775, 0o777} {
+			dir := t.TempDir()
+			if err := os.Chmod(dir, mode); err != nil {
+				t.Fatalf("chmod %04o: %v", mode, err)
+			}
+			if s, err := openStore(dir, nil); err == nil {
+				_ = s.Close()
+				t.Fatalf("expected error for dir mode %04o", mode)
+			}
+			info, err := os.Stat(dir)
+			if err != nil {
+				t.Fatalf("stat: %v", err)
+			}
+			if info.Mode().Perm() != mode {
+				t.Fatalf("rejected dir perm mutated from %04o to %04o", mode, info.Mode().Perm())
+			}
+		}
+	})
+
+	t.Run("reject_symlink_dir", func(t *testing.T) {
+		root := t.TempDir()
+		target := filepath.Join(root, "real")
+		if err := os.Mkdir(target, 0o755); err != nil {
+			t.Fatalf("mkdir: %v", err)
+		}
+		link := filepath.Join(root, "link")
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatalf("symlink: %v", err)
+		}
+		if s, err := openStore(link, nil); err == nil {
+			_ = s.Close()
+			t.Fatal("expected error opening symlink data directory")
+		}
+		info, err := os.Stat(target)
+		if err != nil {
+			t.Fatalf("stat target: %v", err)
+		}
+		if info.Mode().Perm() != 0o755 {
+			t.Fatalf("symlink target perm mutated to %04o", info.Mode().Perm())
+		}
+	})
+
+	t.Run("reject_dangling_symlink_dir", func(t *testing.T) {
+		root := t.TempDir()
+		link := filepath.Join(root, "dangling")
+		if err := os.Symlink(filepath.Join(root, "missing"), link); err != nil {
+			t.Fatalf("symlink: %v", err)
+		}
+		if s, err := openStore(link, nil); err == nil {
+			_ = s.Close()
+			t.Fatal("expected error opening dangling symlink data directory")
+		}
+	})
+
+	t.Run("reject_symlink_state_and_lock_files", func(t *testing.T) {
+		for _, name := range []string{"state.json", "continuant.lock"} {
+			root := t.TempDir()
+			dataDir := filepath.Join(root, "data")
+			if err := os.Mkdir(dataDir, 0o700); err != nil {
+				t.Fatalf("mkdir: %v", err)
+			}
+			outside := filepath.Join(root, "outside.txt")
+			if err := os.WriteFile(outside, []byte(`{"version":1,"goals":[]}`), 0o644); err != nil {
+				t.Fatalf("write outside: %v", err)
+			}
+			if err := os.Symlink(outside, filepath.Join(dataDir, name)); err != nil {
+				t.Fatalf("symlink %s: %v", name, err)
+			}
+			if s, err := openStore(dataDir, nil); err == nil {
+				_ = s.Close()
+				t.Fatalf("expected error for symlink %s", name)
+			}
+			info, err := os.Stat(outside)
+			if err != nil {
+				t.Fatalf("stat outside: %v", err)
+			}
+			if info.Mode().Perm() != 0o644 {
+				t.Fatalf("outside file perm mutated to %04o via symlink %s", info.Mode().Perm(), name)
+			}
+		}
+	})
+}
+
+func TestStoreStateSizeLimitAndBoundedHistoryReload(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 17, 13, 0, 0, 0, time.UTC)
+	s, err := openStore(dir, func() time.Time { return now })
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+
+	// Valid bounded reports stay within per-goal history byte cap and remain reopenable.
+	bigReport := strings.Repeat("r", 12000)
+	g, err := s.CreateGoal("bounded history goal", "", 60, false)
+	if err != nil {
+		t.Fatalf("CreateGoal: %v", err)
+	}
+	for j := 0; j < 12; j++ {
+		rec, ok, err := s.ClaimDueGoal()
+		if err != nil || !ok {
+			t.Fatalf("ClaimDueGoal: ok=%v err=%v", ok, err)
+		}
+		text := bigReport + strings.Repeat("x", j)
+		applied, err := s.CommitReport(rec.ID, rec.Revision, text, "")
+		if err != nil || !applied {
+			t.Fatalf("CommitReport: applied=%v err=%v", applied, err)
+		}
+		now = now.Add(61 * time.Second)
+	}
+	views := s.ListGoals()
+	if len(views) != 1 || views[0].ID != g.ID {
+		t.Fatalf("unexpected goals: %+v", views)
+	}
+	totalHistBytes := 0
+	for _, h := range views[0].History {
+		totalHistBytes += len(h.Text)
+	}
+	if totalHistBytes > coordMaxHistoryBytesPerGoal {
+		t.Fatalf("bounded history bytes = %d, want <= %d", totalHistBytes, coordMaxHistoryBytesPerGoal)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	s2, err := openStore(dir, func() time.Time { return now })
+	if err != nil {
+		t.Fatalf("reopen after bounded reports failed: %v", err)
+	}
+	if len(s2.ListGoals()) != 1 {
+		t.Fatalf("reopened goal count = %d, want 1", len(s2.ListGoals()))
+	}
+
+	// Exceeding the store's state byte limit must fail saveLocked explicitly
+	// without corrupting the valid state already on disk.
+	s2.maxStateBytes = 1024
+	if _, err := s2.CreateGoal("exceeds-limit", "", 60, false); !errors.Is(err, errStateTooLarge) {
+		t.Fatalf("oversized CreateGoal err = %v, want errStateTooLarge", err)
+	}
+	// In-memory state was rolled back cleanly.
+	if len(s2.ListGoals()) != 1 {
+		t.Fatalf("failed CreateGoal was not rolled back: count=%d", len(s2.ListGoals()))
+	}
+	_ = s2.Close()
+
+	// Previously saved state remains cleanly openable.
+	s3, err := openStore(dir, func() time.Time { return now })
+	if err != nil {
+		t.Fatalf("reopen after rejected oversized save failed: %v", err)
+	}
+	if len(s3.ListGoals()) != 1 {
+		t.Fatalf("reopened goal count = %d, want 1", len(s3.ListGoals()))
+	}
+	_ = s3.Close()
+}
+
+func TestStoreDeviceOptInAndGoalViewPendingNext(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 17, 14, 0, 0, 0, time.UTC)
+	s, err := openStore(dir, func() time.Time { return now })
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+
+	gNoDev, err := s.CreateGoal("no device goal", "", 120, false)
+	if err != nil {
+		t.Fatalf("CreateGoal: %v", err)
+	}
+	if gNoDev.Device || gNoDev.Pending != "" || gNoDev.Next != "" {
+		t.Fatalf("fresh no-device goal = %+v", gNoDev)
+	}
+
+	rec, ok, err := s.ClaimDueGoal()
+	if err != nil || !ok || rec.ID != gNoDev.ID {
+		t.Fatalf("ClaimDueGoal: rec=%+v ok=%v err=%v", rec, ok, err)
+	}
+	if _, _, err := s.CommitWaitingJob(rec.ID, rec.Revision, ReviewSession{Steps: 1}, "notes.md"); !errors.Is(err, errDeviceNotAllowed) {
+		t.Fatalf("CommitWaitingJob without device opt-in err = %v, want errDeviceNotAllowed", err)
+	}
+
+	// Completing report moves goal into scheduled waiting with Next timestamp and no Pending path.
+	if applied, err := s.CommitReport(rec.ID, rec.Revision, "all good", ""); err != nil || !applied {
+		t.Fatalf("CommitReport: applied=%v err=%v", applied, err)
+	}
+	views := s.ListGoals()
+	wantNext := now.Add(120 * time.Second).Format(time.RFC3339)
+	if views[0].State != coordStateWaiting || views[0].Pending != "" || views[0].Next != wantNext {
+		t.Fatalf("scheduled waiting view = %+v, want pending='', next=%q", views[0], wantNext)
+	}
+
+	// Device-enabled goal persists Device=true and exposes Pending path when waiting on device.
+	gDev, err := s.CreateGoal("device goal", "", 120, true)
+	if err != nil {
+		t.Fatalf("CreateGoal: %v", err)
+	}
+	if !gDev.Device {
+		t.Fatalf("expected Device=true, got %+v", gDev)
+	}
+	rec2, ok, err := s.ClaimDueGoal()
+	if err != nil || !ok || rec2.ID != gDev.ID {
+		t.Fatalf("ClaimDueGoal 2: rec=%+v ok=%v err=%v", rec2, ok, err)
+	}
+	if _, applied, err := s.CommitWaitingJob(rec2.ID, rec2.Revision, ReviewSession{Steps: 1}, "daily.md"); err != nil || !applied {
+		t.Fatalf("CommitWaitingJob with device opt-in: applied=%v err=%v", applied, err)
+	}
+	_ = s.Close()
+
+	s2, err := openStore(dir, func() time.Time { return now })
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer s2.Close()
+
+	byID := map[string]GoalView{}
+	for _, g := range s2.ListGoals() {
+		byID[g.ID] = g
+	}
+	if !byID[gDev.ID].Device || byID[gDev.ID].Pending != "daily.md" || byID[gDev.ID].Next != "" {
+		t.Fatalf("reopened device goal = %+v", byID[gDev.ID])
+	}
+	if byID[gNoDev.ID].Device || byID[gNoDev.ID].Pending != "" || byID[gNoDev.ID].Next != wantNext {
+		t.Fatalf("reopened no-device goal = %+v", byID[gNoDev.ID])
+	}
+}
+
+func TestUnchangedEvidenceAcrossRestarts(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	for i, tc := range []struct {
+		page, report string
+		count        int
+	}{
+		{"at 08:00", "Starts at eight.", 1},
+		{"", "Starts at eight.", 1},
+		{"at 08:00", "The start time is 8 AM.", 1},
+		{"at 09:00", "Moved to nine.", 2},
+	} {
+		db, err := openStore(dir, func() time.Time { return now })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			if _, err := db.CreateGoal("Track the meeting time", "https://example.org/calendar", 60, false); err != nil {
+				t.Fatal(err)
+			}
+		}
+		now = now.Add(time.Minute)
+		g, ok, err := db.ClaimDueGoal()
+		if !ok || err != nil {
+			t.Fatalf("claim %d: %v", i, err)
+		}
+		if saved, err := db.CommitReport(g.ID, g.Revision, tc.report, tc.page); !saved || err != nil {
+			t.Fatalf("save %d: %v", i, err)
+		}
+		got := db.ListGoals()[0]
+		if len(got.History) != tc.count || got.Next == "" || got.History[0].Text != "Starts at eight." {
+			t.Fatalf("review %d: %+v", i, got)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestDeviceResumptionHasIndependentRevision(t *testing.T) {
+	db, err := openStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err = db.CreateGoal("Read the plan", "", 300, true); err != nil {
+		t.Fatal(err)
+	}
+	first, ok, err := db.ClaimDueGoal()
+	if !ok || err != nil {
+		t.Fatal(err)
+	}
+	job, ok, err := db.CommitWaitingJob(first.ID, first.Revision, ReviewSession{Steps: 1}, "plan.md")
+	if !ok || err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := db.CompleteDeviceJob(job.ID, "", "file not found"); err != nil || !ok {
+		t.Fatal(err)
+	}
+	next, ok, err := db.ClaimDueGoal()
+	if !ok || err != nil {
+		t.Fatal(err)
+	}
+	if next.Session == nil || !strings.Contains(next.Session.Evidence, "error: file not found") {
+		t.Fatal("missing read failure")
+	}
+	if next.Revision <= first.Revision {
+		t.Error("resumed run reuses the old cancellation handle")
+	}
+	if ok, err := db.CommitFailure(first.ID, first.Revision, "late failure"); ok || err != nil {
+		t.Fatalf("old worker changed resumed goal: %v %v", ok, err)
+	}
+}
+
+func TestFailedSaveReleasesClaim(t *testing.T) {
+	for _, action := range []string{"report", "wait", "read", "fail"} {
+		t.Run(action, func(t *testing.T) {
+			dir := t.TempDir()
+			db, err := openStore(dir, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			if _, err = db.CreateGoal("Review the notes", "", 300, true); err != nil {
+				t.Fatal(err)
+			}
+			g, ok, err := db.ClaimDueGoal()
+			if !ok || err != nil {
+				t.Fatal(err)
+			}
+			if err = os.Chmod(dir, 0777); err != nil {
+				t.Fatal(err)
+			}
+			switch action {
+			case "report":
+				_, err = db.CommitReport(g.ID, g.Revision, "done", "notes")
+			case "wait":
+				_, err = db.CommitWait(g.ID, g.Revision)
+			case "read":
+				_, _, err = db.CommitWaitingJob(g.ID, g.Revision, ReviewSession{}, "notes.txt")
+			case "fail":
+				_, err = db.CommitFailure(g.ID, g.Revision, "no response")
+			}
+			if err == nil {
+				t.Fatal("saved to unsafe directory")
+			}
+			if err = os.Chmod(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			v := db.ListGoals()[0]
+			if v.State != coordStateFailed || v.Error == "" || v.Pending != "" || v.Result != "" {
+				t.Fatalf("orphaned or uncommitted state: %+v", v)
+			}
+			if _, err := db.ResumeGoal(g.ID); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok, err := db.ClaimDueGoal(); !ok || err != nil {
+				t.Fatalf("cannot claim after fixing storage: %v", err)
+			}
+		})
+	}
+}
