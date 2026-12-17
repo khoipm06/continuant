@@ -2,6 +2,8 @@ package policy
 
 import (
 	"errors"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -126,5 +128,52 @@ func TestFailedWriteCannotGrantAuthority(t *testing.T) {
 	}
 	if _, err := s.Execute("x", a, func(string) (string, error) { t.Fatal("failed approval dispatched"); return "", nil }); !errors.Is(err, ErrApprovalRequired) {
 		t.Fatal(err)
+	}
+}
+
+// The external append survives process death independently of the action store.
+func TestProcessDeathAfterAcceptance(t *testing.T) {
+	dir := t.TempDir()
+	if worker := os.Getenv("POLICY_CRASH_FIXTURE"); worker != "" {
+		s, err := Open(filepath.Join(worker, "state.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := Action{Operation: "send", Connection: "mail", Generation: 1, Account: "a", Target: "recipient", Payload: "note"}
+		if err := s.SetConnectionGeneration("mail", 1); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ApproveOwner(digest(a), time.Now().Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		_, err = s.Execute("delivery", a, func(key string) (string, error) {
+			if err := os.WriteFile(filepath.Join(worker, "accepted"), []byte(key), 0600); err != nil {
+				t.Fatal(err)
+			}
+			os.Exit(23)
+			return "", nil
+		})
+		t.Fatalf("no dispatch: %v", err)
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestProcessDeathAfterAcceptance$")
+	cmd.Env = append(os.Environ(), "POLICY_CRASH_FIXTURE="+dir)
+	out, err := cmd.CombinedOutput()
+	if e, ok := err.(*exec.ExitError); !ok || e.ExitCode() != 23 {
+		t.Fatalf("worker: %v %s", err, out)
+	}
+	proof, err := os.ReadFile(filepath.Join(dir, "accepted"))
+	if err != nil || string(proof) != "delivery" {
+		t.Fatal("missing acceptance")
+	}
+	for range 2 {
+		s, err := Open(filepath.Join(dir, "state.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := Action{Operation: "send", Connection: "mail", Generation: 1, Account: "a", Target: "recipient", Payload: "note"}
+		r, err := s.Execute("delivery", a, func(string) (string, error) { t.Fatal("replayed after crash"); return "", nil })
+		if !errors.Is(err, ErrUnknownOutcome) || r.Status != "pending" {
+			t.Fatalf("unexpected receipt %v %v", r, err)
+		}
 	}
 }
