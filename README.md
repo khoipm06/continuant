@@ -4,6 +4,8 @@ Continuant is a self-hosted personal assistant. Ask a question, follow up in the
 
 The console supports standing preferences, global and individual pause controls, Markdown downloads and optional notifications while signed in. Dictation depends on browser support and may use a remote speech service.
 
+Workspace memory stores searchable notes, sources and optional due dates on the server. Use the Due filter to review commitments. Notes stay separate from model prompts.
+
 ## Run a server
 
 Build on Linux with Go 1.27.3 or later. The executable includes the web console.

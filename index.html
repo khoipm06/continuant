@@ -163,16 +163,18 @@
     .workspace {
       display: grid;
       grid-template-columns: minmax(0, 1fr) 384px;
-      grid-template-rows: auto 1fr;
+      grid-template-rows: auto auto 1fr;
       grid-template-areas:
         "main composer"
-        "main profile";
+        "main profile"
+        "main memory";
       gap: 20px 24px;
       align-items: start;
     }
     .panel-main { grid-area: main; min-width: 0; }
     .panel-composer { grid-area: composer; min-width: 0; }
     .panel-profile { grid-area: profile; min-width: 0; }
+    .panel-memory { grid-area: memory; min-width: 0; }
 
     .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
     .section-head-left { display: flex; align-items: center; gap: 10px; }
@@ -295,6 +297,64 @@
     .profile-status--dirty { color: var(--warn-ink); }
     .profile-actions { display: flex; align-items: center; gap: 8px; }
     .profile-actions .btn-primary { flex: 1; }
+
+    /* Workspace memory panel */
+    .memory-filter-form { display: grid; gap: 8px; margin-bottom: 10px; }
+    .memory-filter-row { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; }
+    .memory-search-row { display: flex; align-items: center; gap: 6px; }
+    .memory-search-row .input { flex: 1; min-width: 0; }
+    .input-sm { padding: 6px 9px; font-size: 0.84rem; }
+    .textarea--memory { min-height: 58px; font-size: 0.86rem; }
+    .memory-tabs { margin-bottom: 10px; }
+    .memory-list {
+      list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px;
+      max-height: 340px; overflow-y: auto;
+    }
+    .memory-item {
+      padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--subtle); display: grid; gap: 7px;
+    }
+    .memory-item--overdue { border-left: 3px solid var(--danger); }
+    .memory-item--soon { border-left: 3px solid var(--warn-dot); }
+    .memory-item--upcoming { border-left: 3px solid var(--ready-dot); }
+    .memory-text { font-size: 0.87rem; line-height: 1.48; }
+    .memory-meta {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px;
+      font-size: 0.74rem; color: var(--muted); font-variant-numeric: tabular-nums;
+    }
+    .memory-pill {
+      display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+      font-size: 0.72rem; font-weight: 550; max-width: 100%; overflow-wrap: anywhere;
+    }
+    .memory-pill--rev { font-family: var(--mono); color: var(--faint); }
+    .memory-due {
+      display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px;
+      font-size: 0.72rem; font-weight: 600;
+    }
+    .memory-due--overdue { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border); }
+    .memory-due--soon { background: var(--warn-soft); color: var(--warn-ink); border: 1px solid var(--warn-border); }
+    .memory-due--upcoming { background: var(--ready-soft); color: var(--ready-ink); border: 1px solid var(--border); }
+    .memory-item-actions {
+      display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap;
+      padding-top: 4px; border-top: 1px solid var(--border);
+    }
+    .memory-edit-form { display: grid; gap: 8px; }
+    .memory-two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+    .memory-due-input-row { display: flex; align-items: center; gap: 4px; }
+    .memory-due-input-row .input { flex: 1; min-width: 0; }
+    .memory-empty {
+      margin: 0 0 12px; padding: 14px 12px; border-radius: 10px;
+      border: 1px dashed var(--border-strong); background: var(--subtle);
+      text-align: center; font-size: 0.84rem; color: var(--muted);
+    }
+    .memory-add-box { padding-top: 12px; border-top: 1px solid var(--border); }
+    .memory-add-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;
+    }
+    .memory-add-head h3 { margin: 0; font-size: 0.88rem; font-weight: 650; }
+    .memory-field-compact { margin-bottom: 9px; }
+    .memory-field-compact label { font-size: 0.77rem; margin-bottom: 3px; }
 
     /* Buttons */
     .btn {
@@ -500,11 +560,12 @@
     @media (max-width: 939px) {
       .workspace {
         grid-template-columns: minmax(0, 1fr);
-        grid-template-rows: auto auto auto;
+        grid-template-rows: auto auto auto auto;
         grid-template-areas:
           "composer"
           "main"
-          "profile";
+          "profile"
+          "memory";
       }
     }
     @media (max-width: 560px) {
@@ -515,6 +576,7 @@
       .goal-head { flex-direction: column-reverse; gap: 8px; }
       .followup-row { grid-template-columns: minmax(0, 1fr); }
       .followup-controls { justify-content: flex-end; }
+      .memory-filter-row, .memory-two-col { grid-template-columns: minmax(0, 1fr); }
       .check-input { width: 18px; height: 18px; }
       .check-hint { margin-left: 0; }
       .btn { min-height: 40px; }
@@ -701,6 +763,71 @@
             </div>
           </form>
         </section>
+
+        <section id="memory-panel" class="panel-memory side-card" aria-labelledby="memory-heading">
+          <div class="side-card-head">
+            <div class="section-head-left">
+              <h2 id="memory-heading">Workspace memory</h2>
+              <span id="memory-total" class="count-pill" aria-label="Memory entries">0</span>
+            </div>
+          </div>
+          <p class="side-lead">Search, save, edit, or forget workspace notes and due commitments.</p>
+
+          <form id="memory-filter-form" class="memory-filter-form" role="search" aria-label="Search workspace memory" autocomplete="off" novalidate>
+            <div class="memory-filter-row">
+              <div class="field memory-field-compact">
+                <label for="memory-workspace">Workspace</label>
+                <input id="memory-workspace" name="workspace" type="text" class="input input-sm" list="memory-workspace-list" value="personal" autocomplete="off" spellcheck="false" placeholder="personal">
+                <datalist id="memory-workspace-list">
+                  <option value="personal"></option>
+                </datalist>
+              </div>
+              <div class="field memory-field-compact">
+                <label for="memory-search">Search</label>
+                <div class="memory-search-row">
+                  <input id="memory-search" name="q" type="search" class="input input-sm" autocomplete="off" placeholder="Filter memory…">
+                  <button type="submit" id="memory-search-btn" class="btn btn-ghost btn-xs">Find</button>
+                  <button type="button" id="memory-search-clear-btn" class="btn btn-ghost btn-xs" hidden>Clear</button>
+                </div>
+              </div>
+            </div>
+          </form>
+
+          <div id="memory-tabs" class="filter-bar memory-tabs" role="group" aria-label="Filter memory by due status">
+            <button type="button" id="memory-tab-all" class="filter-tab" data-memory-tab="all" aria-pressed="true">All (0)</button>
+            <button type="button" id="memory-tab-due" class="filter-tab" data-memory-tab="due" aria-pressed="false">Due (0)</button>
+          </div>
+
+          <div id="memory-error" class="banner banner--error" role="alert" hidden></div>
+          <div id="memory-list-wrap">
+            <ul id="memory-list" class="memory-list" aria-label="Memory entries"></ul>
+          </div>
+
+          <div class="memory-add-box">
+            <div class="memory-add-head">
+              <h3>Add memory</h3>
+              <span id="memory-add-ws-hint" class="hint">Workspace: personal</span>
+            </div>
+            <div id="memory-add-error" class="banner banner--error" role="alert" hidden></div>
+            <form id="memory-add-form" autocomplete="off" novalidate>
+              <div class="field memory-field-compact">
+                <label for="memory-text">Note or commitment</label>
+                <textarea id="memory-text" name="text" class="textarea textarea--memory" rows="2" required autocomplete="off" placeholder="e.g., Renew passport before Friday"></textarea>
+              </div>
+              <div class="memory-two-col memory-field-compact">
+                <div class="field memory-field-compact">
+                  <label for="memory-source">Source <span class="field-optional">(default: owner)</span></label>
+                  <input id="memory-source" name="source" type="text" class="input input-sm" autocomplete="off" placeholder="owner">
+                </div>
+                <div class="field memory-field-compact">
+                  <label for="memory-due">Due <span class="field-optional">(optional)</span></label>
+                  <input id="memory-due" name="due" type="datetime-local" class="input input-sm">
+                </div>
+              </div>
+              <button type="submit" id="memory-add-btn" class="btn btn-primary btn-sm btn-full">Save memory</button>
+            </form>
+          </div>
+        </section>
       </div>
     </div>
   </main>
@@ -759,6 +886,23 @@
       let lastSyncedAt = null;
       let connectInFlight = false;
       let createInFlight = false;
+
+      // Workspace memory state (cleared completely on teardown)
+      let memoryEntries = [];
+      let memoryWorkspace = "personal";
+      let memoryQuery = "";
+      let memoryDueOnly = false;
+      let memoryKnownWorkspaces = new Set(["personal"]);
+      let editingMemoryId = null;
+      let memoryEditError = "";
+      let pendingForgetId = null;
+      let busyMemoryIds = new Map();
+      let memoryRowRegistry = new Map();
+      let memoryController = null;
+      let memorySearchTimer = null;
+      let memoryAddInFlight = false;
+      let memoryInputSeq = 0;
+      let memoryFetchSeq = 0;
 
       const textEncoder = typeof TextEncoder === "function" ? new TextEncoder() : null;
 
@@ -826,6 +970,25 @@
         profileError: $("profile-error"),
         profileSaveBtn: $("profile-save-btn"),
         profileClearBtn: $("profile-clear-btn"),
+        memoryTotal: $("memory-total"),
+        memoryFilterForm: $("memory-filter-form"),
+        memoryWorkspace: $("memory-workspace"),
+        memoryWorkspaceList: $("memory-workspace-list"),
+        memorySearch: $("memory-search"),
+        memorySearchBtn: $("memory-search-btn"),
+        memorySearchClearBtn: $("memory-search-clear-btn"),
+        memoryTabAll: $("memory-tab-all"),
+        memoryTabDue: $("memory-tab-due"),
+        memoryError: $("memory-error"),
+        memoryListWrap: $("memory-list-wrap"),
+        memoryList: $("memory-list"),
+        memoryAddWsHint: $("memory-add-ws-hint"),
+        memoryAddError: $("memory-add-error"),
+        memoryAddForm: $("memory-add-form"),
+        memoryText: $("memory-text"),
+        memorySource: $("memory-source"),
+        memoryDue: $("memory-due"),
+        memoryAddBtn: $("memory-add-btn"),
         dictationDisclosure: $("dictation-disclosure"),
         dictationCancelBtn: $("dictation-cancel-btn"),
         dictationAcceptBtn: $("dictation-accept-btn")
@@ -1506,9 +1669,23 @@
         connectInFlight = false;
         createInFlight = false;
         if (announceTimer !== null) { clearTimeout(announceTimer); announceTimer = null; }
+        if (memorySearchTimer !== null) { clearTimeout(memorySearchTimer); memorySearchTimer = null; }
         if (authController) { authController.abort(); authController = null; }
         if (sessionController) { sessionController.abort(); sessionController = null; }
+        if (memoryController) { memoryController.abort(); memoryController = null; }
         stopPolling();
+        memoryEntries = [];
+        memoryWorkspace = "personal";
+        memoryQuery = "";
+        memoryDueOnly = false;
+        memoryKnownWorkspaces = new Set(["personal"]);
+        editingMemoryId = null;
+        memoryEditError = "";
+        pendingForgetId = null;
+        busyMemoryIds.clear();
+        memoryRowRegistry.clear();
+        memoryAddInFlight = false;
+        memoryFetchSeq += 1;
         el.liveStatus.textContent = "";
         el.syncStatus.textContent = "";
         el.modelBadge.textContent = "";
@@ -1530,6 +1707,24 @@
         el.profileSaveBtn.textContent = "Save profile";
         el.profileClearBtn.disabled = true;
         el.profileClearBtn.textContent = "Clear";
+        el.memoryWorkspace.value = "personal";
+        el.memorySearch.value = "";
+        el.memorySearchClearBtn.hidden = true;
+        el.memoryWorkspaceList.replaceChildren(h("option", { value: "personal" }));
+        el.memoryTotal.textContent = "0";
+        el.memoryTabAll.textContent = "All (0)";
+        el.memoryTabAll.setAttribute("aria-pressed", "true");
+        el.memoryTabDue.textContent = "Due (0)";
+        el.memoryTabDue.setAttribute("aria-pressed", "false");
+        el.memoryList.replaceChildren();
+        el.memoryListWrap.replaceChildren(el.memoryList);
+        el.memoryAddForm.reset();
+        el.memoryText.value = "";
+        el.memorySource.value = "";
+        el.memoryDue.value = "";
+        el.memoryAddBtn.disabled = false;
+        el.memoryAddBtn.textContent = "Save memory";
+        el.memoryAddWsHint.textContent = "Workspace: personal";
         el.goalsContainer.replaceChildren();
         el.filterBar.replaceChildren();
         el.filterBar.hidden = true;
@@ -1540,6 +1735,8 @@
         resetCreateForm();
         resetTokenField();
         updateNotifyButton();
+        showBanner(el.memoryError, "");
+        showBanner(el.memoryAddError, "");
         showBanner(el.consoleBanner, "");
         showBanner(el.formError, "");
         showBanner(el.profileError, "");
@@ -1617,6 +1814,757 @@
         }
       }
 
+      // --- Workspace memory ---
+      function normalizeMemoryEntry(raw) {
+        const m = raw && typeof raw === "object" ? raw : {};
+        const ws = typeof m.workspace === "string" && m.workspace.trim() ? m.workspace.trim() : "personal";
+        const rev = (typeof m.revision === "number" && Number.isFinite(m.revision)) || typeof m.revision === "string"
+          ? m.revision
+          : 0;
+        return {
+          id: typeof m.id === "string" ? m.id : (typeof m.id === "number" ? String(m.id) : ""),
+          workspace: ws,
+          text: typeof m.text === "string" ? m.text : "",
+          source: typeof m.source === "string" ? m.source.trim() : "",
+          due: typeof m.due === "string" ? m.due.trim() : "",
+          revision: rev
+        };
+      }
+
+      function hasValidDue(dueStr) {
+        if (!dueStr || typeof dueStr !== "string") return false;
+        const t = dueStr.trim();
+        if (!t || t.indexOf("0001-01-01") === 0) return false;
+        return Number.isFinite(Date.parse(t));
+      }
+
+      function getDueInfo(dueStr, nowMs) {
+        if (!hasValidDue(dueStr)) return null;
+        const ms = Date.parse(dueStr);
+        const ts = formatTimestamp(dueStr) || { label: dueStr, full: dueStr };
+        const now = typeof nowMs === "number" ? nowMs : Date.now();
+        if (ms <= now) return { state: "overdue", prefix: "Overdue", ms: ms, ts: ts };
+        if (ms - now <= 86400000) return { state: "soon", prefix: "Due soon", ms: ms, ts: ts };
+        return { state: "upcoming", prefix: "Due", ms: ms, ts: ts };
+      }
+
+      function parseDueInputToRFC3339(raw) {
+        const t = (raw || "").trim();
+        if (!t) return "";
+        const localMatch = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(t);
+        if (localMatch) {
+          const y = Number(localMatch[1]);
+          const mo = Number(localMatch[2]);
+          const d = Number(localMatch[3]);
+          const hh = Number(localMatch[4]);
+          const mm = Number(localMatch[5]);
+          const ss = localMatch[6] ? Number(localMatch[6]) : 0;
+          const dt = new Date(y, mo - 1, d, hh, mm, ss, 0);
+          if (
+            Number.isNaN(dt.getTime()) ||
+            dt.getFullYear() !== y ||
+            dt.getMonth() !== mo - 1 ||
+            dt.getDate() !== d ||
+            dt.getHours() !== hh ||
+            dt.getMinutes() !== mm
+          ) {
+            return null;
+          }
+          return dt.toISOString().replace(/\.\d{3}Z$/, "Z");
+        }
+        if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(t)) {
+          const ms = Date.parse(t);
+          if (!Number.isFinite(ms)) return null;
+          return new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+        }
+        return null;
+      }
+
+      function rfc3339ToDueInput(iso) {
+        if (!hasValidDue(iso)) return "";
+        const dt = new Date(iso);
+        if (Number.isNaN(dt.getTime())) return "";
+        const pad = function (n) { return n < 10 ? "0" + n : String(n); };
+        const base = dt.getFullYear() + "-" + pad(dt.getMonth() + 1) + "-" + pad(dt.getDate()) +
+          "T" + pad(dt.getHours()) + ":" + pad(dt.getMinutes());
+        return dt.getSeconds() ? base + ":" + pad(dt.getSeconds()) : base;
+      }
+
+      function getActiveMemoryWorkspace() {
+        const val = el.memoryWorkspace ? el.memoryWorkspace.value.trim() : "";
+        return val || memoryWorkspace || "personal";
+      }
+
+      function updateMemoryWorkspaceHint() {
+        const ws = getActiveMemoryWorkspace();
+        el.memoryAddWsHint.textContent = "Workspace: " + ws;
+      }
+
+      function updateMemoryWorkspaceOptions() {
+        const set = new Set(["personal"]);
+        memoryKnownWorkspaces.forEach(function (w) { if (w) set.add(w); });
+        const cur = getActiveMemoryWorkspace();
+        if (cur) set.add(cur);
+        const options = Array.from(set).sort(function (a, b) {
+          if (a === "personal") return -1;
+          if (b === "personal") return 1;
+          return a.localeCompare(b);
+        }).map(function (ws) {
+          return h("option", { value: ws });
+        });
+        el.memoryWorkspaceList.replaceChildren.apply(el.memoryWorkspaceList, options);
+      }
+
+      function buildMemoryQueryPath(ws, q) {
+        const params = new URLSearchParams();
+        params.set("workspace", (ws || "").trim() || "personal");
+        params.set("q", (q || "").trim());
+        return "/api/memory?" + params.toString();
+      }
+
+      async function fetchMemorySafe(opts) {
+        const o = opts || {};
+        const seq = ++memoryFetchSeq;
+        const ws = getActiveMemoryWorkspace();
+        const q = el.memorySearch.value.trim();
+        memoryWorkspace = ws;
+        memoryQuery = q;
+        const path = buildMemoryQueryPath(ws, q);
+        try {
+          const data = await apiRequest(path, { token: o.token, signal: o.signal });
+          return {
+            seq: seq,
+            stale: seq !== memoryFetchSeq,
+            entries: Array.isArray(data) ? data.map(normalizeMemoryEntry) : []
+          };
+        } catch (err) {
+          if (err && err.status === 404) {
+            return { seq: seq, stale: seq !== memoryFetchSeq, entries: [] };
+          }
+          throw err;
+        }
+      }
+
+      function buildMemoryRowRecord(entry) {
+        const li = h("li", { className: "memory-item", "data-memory-id": entry.id });
+        return {
+          id: entry.id,
+          li: li,
+          sig: "",
+          isEditing: false,
+          editRevision: entry.revision,
+          refs: {}
+        };
+      }
+
+      function updateMemoryRowRecord(rec, entry, explicitFocus, nowMs) {
+        const isEditing = editingMemoryId === entry.id;
+        const isPendingForget = pendingForgetId === entry.id;
+        const busyAction = busyMemoryIds.get(entry.id) || "";
+        const isBusy = Boolean(busyAction);
+        const dueInfo = getDueInfo(entry.due, nowMs);
+        const dueBucket = dueInfo ? dueInfo.state : "none";
+
+        // Preserve an active inline edit form without clobbering user input.
+        if (isEditing && rec.isEditing) {
+          rec.refs.saveBtn.disabled = isBusy;
+          rec.refs.saveBtn.textContent = busyAction === "update" ? "Saving…" : "Save";
+          rec.refs.cancelBtn.disabled = isBusy;
+          rec.refs.clearDueBtn.disabled = isBusy;
+          if (memoryEditError) {
+            rec.refs.errorBox.textContent = memoryEditError;
+            rec.refs.errorBox.hidden = false;
+          } else {
+            rec.refs.errorBox.textContent = "";
+            rec.refs.errorBox.hidden = true;
+          }
+          if (entry.revision !== rec.editRevision && rec.refs.staleNote) {
+            rec.refs.staleNote.textContent = "Server updated to r" + entry.revision + ". Cancel to reload or save to verify.";
+            rec.refs.staleNote.hidden = false;
+          }
+          return;
+        }
+
+        const sig = JSON.stringify({
+          entry: entry,
+          isEditing: isEditing,
+          isPendingForget: isPendingForget,
+          busy: busyAction,
+          dueBucket: dueBucket,
+          editError: isEditing ? memoryEditError : ""
+        });
+        if (sig === rec.sig && !(explicitFocus && explicitFocus.memoryId === entry.id)) {
+          return;
+        }
+
+        let focusKey = null;
+        if (explicitFocus && explicitFocus.memoryId === entry.id) {
+          focusKey = explicitFocus.key;
+        } else if (document.activeElement && rec.li.contains(document.activeElement)) {
+          focusKey = document.activeElement.getAttribute("data-focus-key");
+        }
+
+        rec.li.className = "memory-item" + (dueInfo ? " memory-item--" + dueInfo.state : "");
+        rec.isEditing = isEditing;
+
+        if (isEditing) {
+          rec.editRevision = entry.revision;
+          memoryInputSeq += 1;
+          const seq = memoryInputSeq;
+          const textId = "memory-edit-text-" + seq;
+          const sourceId = "memory-edit-source-" + seq;
+          const dueId = "memory-edit-due-" + seq;
+
+          const errorBox = h("div", {
+            className: "banner banner--error",
+            role: "alert",
+            hidden: !memoryEditError,
+            text: memoryEditError || ""
+          });
+          const staleNote = h("p", { className: "hint", hidden: true });
+          const textInput = h("textarea", {
+            id: textId,
+            className: "textarea textarea--memory",
+            rows: 2,
+            required: true,
+            value: entry.text
+          });
+          const sourceInput = h("input", {
+            id: sourceId,
+            type: "text",
+            className: "input input-sm",
+            placeholder: "owner",
+            value: entry.source
+          });
+          const dueInput = h("input", {
+            id: dueId,
+            type: "datetime-local",
+            className: "input input-sm",
+            value: rfc3339ToDueInput(entry.due)
+          });
+          const clearDueBtn = h("button", {
+            type: "button",
+            className: "btn btn-ghost btn-xs",
+            disabled: isBusy,
+            title: "Clear due date",
+            text: "Clear",
+            on: {
+              click: function () {
+                dueInput.value = "";
+                dueInput.focus();
+              }
+            }
+          });
+          const saveBtn = h("button", {
+            type: "submit",
+            className: "btn btn-primary btn-xs",
+            disabled: isBusy,
+            "data-focus-key": "saveBtn",
+            text: busyAction === "update" ? "Saving…" : "Save"
+          });
+          const cancelBtn = h("button", {
+            type: "button",
+            className: "btn btn-ghost btn-xs",
+            disabled: isBusy,
+            "data-focus-key": "cancelBtn",
+            text: "Cancel",
+            on: {
+              click: function () {
+                editingMemoryId = null;
+                memoryEditError = "";
+                renderMemory({ memoryId: entry.id, key: "editBtn" });
+                announce("Edit cancelled.");
+              }
+            }
+          });
+
+          const clearEditError = function () {
+            if (memoryEditError) {
+              memoryEditError = "";
+              errorBox.textContent = "";
+              errorBox.hidden = true;
+            }
+          };
+          textInput.addEventListener("input", clearEditError);
+          sourceInput.addEventListener("input", clearEditError);
+          dueInput.addEventListener("input", clearEditError);
+
+          const editForm = h("form", {
+            className: "memory-edit-form",
+            "aria-label": "Edit memory entry",
+            autocomplete: "off",
+            novalidate: "novalidate",
+            on: {
+              submit: function (ev) {
+                ev.preventDefault();
+                submitMemoryEdit(entry.id, rec);
+              },
+              keydown: function (ev) {
+                if (ev.key === "Escape") {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  editingMemoryId = null;
+                  memoryEditError = "";
+                  renderMemory({ memoryId: entry.id, key: "editBtn" });
+                  announce("Edit cancelled.");
+                }
+              }
+            }
+          }, [
+            errorBox,
+            staleNote,
+            h("div", { className: "field memory-field-compact" }, [
+              h("label", { for: textId, text: "Edit note or commitment" }),
+              textInput
+            ]),
+            h("div", { className: "memory-two-col" }, [
+              h("div", { className: "field memory-field-compact" }, [
+                h("label", { for: sourceId, text: "Source" }),
+                sourceInput
+              ]),
+              h("div", { className: "field memory-field-compact" }, [
+                h("label", { for: dueId, text: "Due" }),
+                h("div", { className: "memory-due-input-row" }, [
+                  dueInput,
+                  clearDueBtn
+                ])
+              ])
+            ]),
+            h("div", { className: "memory-item-actions" }, [
+              cancelBtn,
+              saveBtn
+            ])
+          ]);
+
+          rec.refs = {
+            errorBox: errorBox,
+            staleNote: staleNote,
+            textInput: textInput,
+            sourceInput: sourceInput,
+            dueInput: dueInput,
+            clearDueBtn: clearDueBtn,
+            saveBtn: saveBtn,
+            cancelBtn: cancelBtn
+          };
+          rec.li.replaceChildren(editForm);
+          rec.sig = sig;
+
+          if (focusKey === "editText") textInput.focus();
+          else if (focusKey && rec.refs[focusKey] && !rec.refs[focusKey].disabled) rec.refs[focusKey].focus();
+          return;
+        }
+
+        const metaChildren = [];
+        if (dueInfo) {
+          metaChildren.push(h("span", {
+            className: "memory-due memory-due--" + dueInfo.state,
+            "data-due-state": dueInfo.state
+          }, [
+            dueInfo.prefix + ": ",
+            h("time", {
+              datetime: entry.due,
+              title: dueInfo.ts.full || entry.due,
+              text: dueInfo.ts.label || entry.due
+            })
+          ]));
+        }
+        if (entry.source) {
+          metaChildren.push(h("span", { className: "memory-pill", text: "Source: " + entry.source }));
+        }
+        if (entry.workspace && entry.workspace !== getActiveMemoryWorkspace()) {
+          metaChildren.push(h("span", { className: "memory-pill", text: entry.workspace }));
+        }
+        metaChildren.push(h("span", {
+          className: "memory-pill memory-pill--rev",
+          title: "Revision " + entry.revision,
+          text: "r" + entry.revision
+        }));
+
+        const editBtn = h("button", {
+          type: "button",
+          className: "btn btn-ghost btn-xs",
+          disabled: isBusy,
+          "data-action": "memory-edit",
+          "data-focus-key": "editBtn",
+          text: "Edit",
+          on: {
+            click: function () {
+              pendingForgetId = null;
+              editingMemoryId = entry.id;
+              memoryEditError = "";
+              renderMemory({ memoryId: entry.id, key: "editText" });
+            }
+          }
+        });
+
+        let actionNodes;
+        const refs = { editBtn: editBtn };
+        if (isPendingForget) {
+          const confirmForgetBtn = h("button", {
+            type: "button",
+            className: "btn btn-danger btn-xs",
+            disabled: isBusy,
+            "data-action": "memory-confirm-forget",
+            "data-focus-key": "confirmForgetBtn",
+            text: busyAction === "delete" ? "Forgetting…" : "Confirm forget",
+            on: {
+              click: function () { deleteMemoryEntry(entry); }
+            }
+          });
+          const cancelForgetBtn = h("button", {
+            type: "button",
+            className: "btn btn-ghost btn-xs",
+            disabled: isBusy,
+            "data-action": "memory-cancel-forget",
+            "data-focus-key": "cancelForgetBtn",
+            text: "Cancel",
+            on: {
+              click: function () {
+                pendingForgetId = null;
+                renderMemory({ memoryId: entry.id, key: "forgetBtn" });
+                announce("Forget cancelled.");
+              }
+            }
+          });
+          refs.confirmForgetBtn = confirmForgetBtn;
+          refs.cancelForgetBtn = cancelForgetBtn;
+          actionNodes = [
+            h("span", { className: "confirm-prompt", text: "Forget permanently?" }),
+            confirmForgetBtn,
+            cancelForgetBtn
+          ];
+        } else {
+          const forgetBtn = h("button", {
+            type: "button",
+            className: "btn btn-danger-outline btn-xs",
+            disabled: isBusy,
+            "data-action": "memory-forget",
+            "data-focus-key": "forgetBtn",
+            text: "Forget",
+            on: {
+              click: function () {
+                editingMemoryId = null;
+                memoryEditError = "";
+                pendingForgetId = entry.id;
+                renderMemory({ memoryId: entry.id, key: "confirmForgetBtn" });
+              }
+            }
+          });
+          refs.forgetBtn = forgetBtn;
+          actionNodes = [editBtn, forgetBtn];
+        }
+
+        rec.refs = refs;
+        rec.li.replaceChildren(
+          h("p", { className: "plain-text memory-text", text: entry.text }),
+          h("div", { className: "memory-meta" }, metaChildren),
+          h("div", { className: "memory-item-actions" }, actionNodes)
+        );
+        rec.sig = sig;
+
+        if (focusKey && rec.refs[focusKey] && !rec.refs[focusKey].disabled) {
+          rec.refs[focusKey].focus();
+        }
+      }
+
+      function reconcileMemoryNodes(visibleRows) {
+        const listEl = el.memoryList;
+        const keepSet = new Set(visibleRows);
+        Array.from(listEl.children).forEach(function (child) {
+          if (!keepSet.has(child)) listEl.removeChild(child);
+        });
+
+        const activeEl = document.activeElement;
+        const focusedRow = activeEl && listEl.contains(activeEl) ? activeEl.closest(".memory-item") : null;
+        const focusedIdx = focusedRow ? visibleRows.indexOf(focusedRow) : -1;
+
+        if (focusedIdx !== -1 && listEl.contains(focusedRow)) {
+          for (let i = focusedIdx - 1; i >= 0; i -= 1) {
+            const row = visibleRows[i];
+            const nextExpected = visibleRows[i + 1];
+            if (row.nextElementSibling !== nextExpected) listEl.insertBefore(row, nextExpected);
+          }
+          for (let i = focusedIdx + 1; i < visibleRows.length; i += 1) {
+            const row = visibleRows[i];
+            const prevExpected = visibleRows[i - 1];
+            if (row.previousElementSibling !== prevExpected) listEl.insertBefore(row, prevExpected.nextElementSibling);
+          }
+          return;
+        }
+
+        for (let i = 0; i < visibleRows.length; i += 1) {
+          const row = visibleRows[i];
+          const currentAtIdx = listEl.children[i];
+          if (currentAtIdx !== row) listEl.insertBefore(row, currentAtIdx || null);
+        }
+      }
+
+      function renderMemory(explicitFocus) {
+        const nowMs = Date.now();
+        let dueCount = 0;
+        let overdueCount = 0;
+        memoryEntries.forEach(function (entry) {
+          const info = getDueInfo(entry.due, nowMs);
+          if (info) {
+            dueCount += 1;
+            if (info.state === "overdue") overdueCount += 1;
+          }
+        });
+
+        el.memoryTotal.textContent = String(memoryEntries.length);
+        el.memoryTabAll.textContent = "All (" + memoryEntries.length + ")";
+        el.memoryTabAll.setAttribute("aria-pressed", memoryDueOnly ? "false" : "true");
+        el.memoryTabDue.textContent = overdueCount > 0
+          ? "Due (" + dueCount + " \u00b7 " + overdueCount + " overdue)"
+          : "Due (" + dueCount + ")";
+        el.memoryTabDue.setAttribute("aria-pressed", memoryDueOnly ? "true" : "false");
+        el.memorySearchClearBtn.hidden = !el.memorySearch.value.trim();
+        updateMemoryWorkspaceHint();
+        updateMemoryWorkspaceOptions();
+
+        const visible = memoryDueOnly
+          ? memoryEntries.filter(function (e) { return hasValidDue(e.due); }).slice().sort(function (a, b) {
+              const da = Date.parse(a.due);
+              const db = Date.parse(b.due);
+              return da !== db ? da - db : a.id.localeCompare(b.id);
+            })
+          : memoryEntries;
+
+        if (visible.length === 0) {
+          const ws = getActiveMemoryWorkspace();
+          const emptyNodes = [];
+          if (memoryEntries.length === 0) {
+            if (memoryQuery.trim()) {
+              emptyNodes.push(h("p", { text: "No memory matches \"" + memoryQuery.trim() + "\" in " + ws + "." }));
+              emptyNodes.push(h("button", {
+                type: "button",
+                className: "btn btn-ghost btn-xs",
+                text: "Clear search",
+                on: {
+                  click: function () {
+                    el.memorySearch.value = "";
+                    memoryQuery = "";
+                    loadMemory();
+                  }
+                }
+              }));
+            } else {
+              emptyNodes.push(h("p", { text: "No memory saved in " + ws + " yet." }));
+            }
+          } else {
+            emptyNodes.push(h("p", { text: "No due commitments in " + ws + "." }));
+            emptyNodes.push(h("button", {
+              type: "button",
+              className: "btn btn-ghost btn-xs",
+              text: "Show all",
+              on: {
+                click: function () {
+                  memoryDueOnly = false;
+                  renderMemory();
+                }
+              }
+            }));
+          }
+          el.memoryList.replaceChildren();
+          el.memoryListWrap.replaceChildren(h("div", { className: "memory-empty" }, emptyNodes));
+          return;
+        }
+
+        if (el.memoryList.parentNode !== el.memoryListWrap) {
+          el.memoryListWrap.replaceChildren(el.memoryList);
+        }
+
+        const visibleRows = visible.map(function (entry) {
+          let rec = memoryRowRegistry.get(entry.id);
+          if (!rec) {
+            rec = buildMemoryRowRecord(entry);
+            memoryRowRegistry.set(entry.id, rec);
+          }
+          updateMemoryRowRecord(rec, entry, explicitFocus, nowMs);
+          return rec.li;
+        });
+
+        reconcileMemoryNodes(visibleRows);
+      }
+
+      function applyMemoryEntries(list) {
+        const normalized = Array.isArray(list) ? list.map(normalizeMemoryEntry) : [];
+        const ids = new Set(normalized.map(function (e) { return e.id; }));
+        normalized.forEach(function (e) {
+          if (e.workspace) memoryKnownWorkspaces.add(e.workspace);
+        });
+        memoryRowRegistry.forEach(function (_, id) {
+          if (!ids.has(id)) memoryRowRegistry.delete(id);
+        });
+        if (pendingForgetId && !ids.has(pendingForgetId)) pendingForgetId = null;
+        if (editingMemoryId && !ids.has(editingMemoryId)) {
+          editingMemoryId = null;
+          memoryEditError = "";
+        }
+        memoryEntries = normalized;
+        renderMemory();
+      }
+
+      async function loadMemory(opts) {
+        const background = Boolean(opts && opts.background);
+        if (!sessionToken) return;
+        if (memoryController) memoryController.abort();
+        const controller = new AbortController();
+        memoryController = controller;
+        const seq = ++memoryFetchSeq;
+        memoryWorkspace = getActiveMemoryWorkspace();
+        memoryQuery = el.memorySearch.value.trim();
+        if (!background) showBanner(el.memoryError, "");
+        try {
+          const data = await apiRequest(buildMemoryQueryPath(memoryWorkspace, memoryQuery), {
+            signal: controller.signal
+          });
+          if (!sessionToken || controller.signal.aborted || seq !== memoryFetchSeq) return;
+          applyMemoryEntries(Array.isArray(data) ? data : []);
+          showBanner(el.memoryError, "");
+        } catch (err) {
+          if (!sessionToken || controller.signal.aborted || (err && err.name === "AbortError")) return;
+          if (err && err.status === 401) {
+            handleUnauthorized("Owner token rejected. Sign in again to continue.");
+            return;
+          }
+          if (background && err && err.status === 404) return;
+          showBanner(el.memoryError, err && err.message ? err.message : "Could not load workspace memory.", "error");
+        } finally {
+          if (memoryController === controller) memoryController = null;
+        }
+      }
+
+      async function submitMemoryEdit(id, rec) {
+        if (!sessionToken || !id || busyMemoryIds.has(id) || !rec || !rec.refs) return;
+        const text = rec.refs.textInput.value.trim();
+        const source = rec.refs.sourceInput.value.trim();
+        const rawDue = rec.refs.dueInput.value.trim();
+
+        if (!text) {
+          memoryEditError = "Memory text cannot be empty.";
+          renderMemory();
+          rec.refs.textInput.focus();
+          return;
+        }
+        if (utf8ByteLength(text) > MAX_TEXT_BYTES) {
+          memoryEditError = "Memory text exceeds " + MAX_TEXT_BYTES + " bytes.";
+          renderMemory();
+          rec.refs.textInput.focus();
+          return;
+        }
+        if (utf8ByteLength(source) > MAX_TEXT_BYTES) {
+          memoryEditError = "Source exceeds " + MAX_TEXT_BYTES + " bytes.";
+          renderMemory();
+          rec.refs.sourceInput.focus();
+          return;
+        }
+        const dueRfc3339 = parseDueInputToRFC3339(rawDue);
+        if (dueRfc3339 === null) {
+          memoryEditError = "Enter a valid due date and time.";
+          renderMemory();
+          rec.refs.dueInput.focus();
+          return;
+        }
+
+        const signal = sessionController ? sessionController.signal : undefined;
+        memoryEditError = "";
+        busyMemoryIds.set(id, "update");
+        showBanner(el.memoryError, "");
+        renderMemory();
+        let shouldReload = false;
+        try {
+          const updated = await apiRequest("/api/memory/" + encodeURIComponent(id) + "/update", {
+            method: "POST",
+            json: {
+              revision: rec.editRevision,
+              text: text,
+              source: source,
+              due: dueRfc3339
+            },
+            signal: signal
+          });
+          if (!sessionToken || (signal && signal.aborted)) return;
+          busyMemoryIds.delete(id);
+          editingMemoryId = null;
+          memoryEditError = "";
+          if (updated && typeof updated === "object" && updated.id !== undefined && updated.id !== null) {
+            const norm = normalizeMemoryEntry(updated);
+            const replaced = memoryEntries.some(function (e) { return e.id === norm.id; });
+            const nextList = replaced
+              ? memoryEntries.map(function (e) { return e.id === norm.id ? norm : e; })
+              : [norm].concat(memoryEntries);
+            applyMemoryEntries(nextList);
+            const nextRec = memoryRowRegistry.get(norm.id);
+            if (nextRec && nextRec.refs && nextRec.refs.editBtn && document.contains(nextRec.refs.editBtn)) {
+              nextRec.refs.editBtn.focus();
+            }
+          } else {
+            renderMemory({ memoryId: id, key: "editBtn" });
+          }
+          announce("Memory updated.");
+          shouldReload = true;
+        } catch (err) {
+          busyMemoryIds.delete(id);
+          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (err && err.status === 401) {
+            handleUnauthorized("Owner token rejected. Sign in again to continue.");
+            return;
+          }
+          memoryEditError = err && err.message ? err.message : "Could not update memory.";
+          renderMemory();
+        } finally {
+          if (busyMemoryIds.has(id)) {
+            busyMemoryIds.delete(id);
+            if (sessionToken) renderMemory();
+          }
+        }
+        if (shouldReload && sessionToken) {
+          await loadMemory({ background: true });
+        }
+      }
+
+      async function deleteMemoryEntry(entry) {
+        const id = entry && entry.id ? entry.id : "";
+        if (!sessionToken || !id || busyMemoryIds.has(id)) return;
+        const signal = sessionController ? sessionController.signal : undefined;
+        busyMemoryIds.set(id, "delete");
+        showBanner(el.memoryError, "");
+        renderMemory();
+        let shouldReload = false;
+        try {
+          await apiRequest("/api/memory/" + encodeURIComponent(id) + "/delete", {
+            method: "POST",
+            json: { revision: entry.revision },
+            signal: signal
+          });
+          if (!sessionToken || (signal && signal.aborted)) return;
+          busyMemoryIds.delete(id);
+          pendingForgetId = null;
+          memoryRowRegistry.delete(id);
+          applyMemoryEntries(memoryEntries.filter(function (e) { return e.id !== id; }));
+          announce("Memory forgotten.");
+          shouldReload = true;
+        } catch (err) {
+          busyMemoryIds.delete(id);
+          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (err && err.status === 401) {
+            handleUnauthorized("Owner token rejected. Sign in again to continue.");
+            return;
+          }
+          showBanner(el.memoryError, err && err.message ? err.message : "Could not forget memory.", "error");
+          renderMemory();
+        } finally {
+          if (busyMemoryIds.has(id)) {
+            busyMemoryIds.delete(id);
+            if (sessionToken) renderMemory();
+          }
+        }
+        if (shouldReload && sessionToken) {
+          await loadMemory({ background: true });
+        }
+      }
+
       function scheduleNextPoll() {
         if (!sessionToken) return;
         if (pollTimer !== null) { clearTimeout(pollTimer); pollTimer = null; }
@@ -1644,11 +2592,15 @@
         try {
           const results = await Promise.all([
             apiRequest("/api/goals", { signal: controller.signal }),
-            fetchSettingsSafe({ signal: controller.signal })
+            fetchSettingsSafe({ signal: controller.signal }),
+            fetchMemorySafe({ signal: controller.signal })
           ]);
           if (!sessionToken || controller.signal.aborted) return;
           applySettingsToUI(results[1]);
           applyGoals(Array.isArray(results[0]) ? results[0].map(normalizeGoal) : [], forceRender);
+          if (results[2] && !results[2].stale) {
+            applyMemoryEntries(results[2].entries);
+          }
           lastSyncedAt = new Date();
           showBanner(el.consoleBanner, "");
           updateSyncStatus();
@@ -2510,7 +3462,8 @@
         try {
           const results = await Promise.all([
             apiRequest("/api/goals", { token: candidate, signal: controller.signal }),
-            fetchSettingsSafe({ token: candidate, signal: controller.signal })
+            fetchSettingsSafe({ token: candidate, signal: controller.signal }),
+            fetchMemorySafe({ token: candidate, signal: controller.signal })
           ]);
           if (controller.signal.aborted) return;
           sessionToken = candidate;
@@ -2518,6 +3471,9 @@
           enterConsoleView();
           applySettingsToUI(results[1], { forceProfileSync: true });
           applyGoals(Array.isArray(results[0]) ? results[0].map(normalizeGoal) : [], true);
+          if (results[2] && !results[2].stale) {
+            applyMemoryEntries(results[2].entries);
+          }
           lastSyncedAt = new Date();
           updateSyncStatus();
           scheduleNextPoll();
@@ -2720,6 +3676,147 @@
         saveProfileValue("", { isClear: true });
       });
 
+      el.memoryFilterForm.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        if (memorySearchTimer !== null) {
+          clearTimeout(memorySearchTimer);
+          memorySearchTimer = null;
+        }
+        if (!el.memoryWorkspace.value.trim()) {
+          el.memoryWorkspace.value = "personal";
+        }
+        loadMemory();
+      });
+
+      el.memoryWorkspace.addEventListener("input", function () {
+        updateMemoryWorkspaceHint();
+      });
+
+      el.memoryWorkspace.addEventListener("change", function () {
+        if (!el.memoryWorkspace.value.trim()) {
+          el.memoryWorkspace.value = "personal";
+        }
+        updateMemoryWorkspaceHint();
+        loadMemory();
+      });
+
+      el.memorySearch.addEventListener("input", function () {
+        el.memorySearchClearBtn.hidden = !el.memorySearch.value.trim();
+        if (memorySearchTimer !== null) clearTimeout(memorySearchTimer);
+        memorySearchTimer = setTimeout(function () {
+          memorySearchTimer = null;
+          loadMemory();
+        }, 250);
+      });
+
+      el.memorySearchClearBtn.addEventListener("click", function () {
+        if (memorySearchTimer !== null) {
+          clearTimeout(memorySearchTimer);
+          memorySearchTimer = null;
+        }
+        el.memorySearch.value = "";
+        memoryQuery = "";
+        el.memorySearchClearBtn.hidden = true;
+        loadMemory();
+        el.memorySearch.focus();
+      });
+
+      el.memoryTabAll.addEventListener("click", function () {
+        memoryDueOnly = false;
+        renderMemory();
+      });
+
+      el.memoryTabDue.addEventListener("click", function () {
+        memoryDueOnly = true;
+        renderMemory();
+      });
+
+      const clearMemoryAddError = function () { showBanner(el.memoryAddError, ""); };
+      el.memoryText.addEventListener("input", clearMemoryAddError);
+      el.memorySource.addEventListener("input", clearMemoryAddError);
+      el.memoryDue.addEventListener("input", clearMemoryAddError);
+
+      el.memoryAddForm.addEventListener("submit", async function (ev) {
+        ev.preventDefault();
+        if (!sessionToken || memoryAddInFlight) return;
+        const workspace = getActiveMemoryWorkspace();
+        const text = el.memoryText.value.trim();
+        const source = el.memorySource.value.trim() || "owner";
+        const rawDue = el.memoryDue.value.trim();
+
+        if (!text) {
+          showBanner(el.memoryAddError, "Enter a note or commitment before saving.", "error");
+          el.memoryText.focus();
+          return;
+        }
+        if (utf8ByteLength(text) > MAX_TEXT_BYTES) {
+          showBanner(el.memoryAddError, "Memory text exceeds " + MAX_TEXT_BYTES + " bytes.", "error");
+          el.memoryText.focus();
+          return;
+        }
+        if (utf8ByteLength(source) > MAX_TEXT_BYTES) {
+          showBanner(el.memoryAddError, "Source exceeds " + MAX_TEXT_BYTES + " bytes.", "error");
+          el.memorySource.focus();
+          return;
+        }
+        const dueRfc3339 = parseDueInputToRFC3339(rawDue);
+        if (dueRfc3339 === null) {
+          showBanner(el.memoryAddError, "Enter a valid due date and time.", "error");
+          el.memoryDue.focus();
+          return;
+        }
+
+        const payload = {
+          workspace: workspace,
+          text: text,
+          source: source
+        };
+        if (dueRfc3339) payload.due = dueRfc3339;
+
+        const signal = sessionController ? sessionController.signal : undefined;
+        memoryAddInFlight = true;
+        el.memoryAddBtn.disabled = true;
+        el.memoryAddBtn.textContent = "Saving…";
+        showBanner(el.memoryAddError, "");
+        showBanner(el.memoryError, "");
+        let shouldReload = false;
+        try {
+          const created = await apiRequest("/api/memory", {
+            method: "POST",
+            json: payload,
+            signal: signal
+          });
+          if (!sessionToken || (signal && signal.aborted)) return;
+          el.memoryText.value = "";
+          el.memorySource.value = "";
+          el.memoryDue.value = "";
+          if (!dueRfc3339 && memoryDueOnly) memoryDueOnly = false;
+          if (created && typeof created === "object" && created.id !== undefined && created.id !== null) {
+            const norm = normalizeMemoryEntry(created);
+            applyMemoryEntries([norm].concat(memoryEntries.filter(function (e) { return e.id !== norm.id; })));
+          }
+          announce("Memory saved.");
+          shouldReload = true;
+        } catch (err) {
+          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (err && err.status === 401) {
+            handleUnauthorized("Owner token rejected. Sign in again to continue.");
+            return;
+          }
+          showBanner(el.memoryAddError, err && err.message ? err.message : "Could not save memory.", "error");
+        } finally {
+          if (!signal || !signal.aborted) {
+            memoryAddInFlight = false;
+        memoryFetchSeq += 1;
+            el.memoryAddBtn.disabled = false;
+            el.memoryAddBtn.textContent = "Save memory";
+          }
+        }
+        if (shouldReload && sessionToken) {
+          await loadMemory({ background: true });
+        }
+      });
+
       el.intervalValue.addEventListener("input", updateIntervalHint);
       el.intervalUnit.addEventListener("change", updateIntervalHint);
       document.querySelectorAll("[data-preset]").forEach(function (btn) {
@@ -2740,6 +3837,18 @@
           const targetId = pendingDeleteId;
           pendingDeleteId = null;
           renderConsole({ goalId: targetId, key: "delete" });
+        }
+        if (pendingForgetId) {
+          const targetId = pendingForgetId;
+          pendingForgetId = null;
+          renderMemory({ memoryId: targetId, key: "forgetBtn" });
+          announce("Forget cancelled.");
+        } else if (editingMemoryId) {
+          const targetId = editingMemoryId;
+          editingMemoryId = null;
+          memoryEditError = "";
+          renderMemory({ memoryId: targetId, key: "editBtn" });
+          announce("Edit cancelled.");
         }
       });
 

@@ -47,6 +47,7 @@ type SettingsView struct {
 }
 
 type Server struct {
+	memory          http.Handler
 	store           *Store
 	ownerToken      string
 	deviceToken     string
@@ -145,8 +146,13 @@ func newServer(store *Store, cfg ServerConfig) (*Server, error) {
 		handleBrowserFn = handleBrowser
 	}
 
+	memory, err := newMemoryHandler(store.dir)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Server{
+		memory:          memory,
 		store:           store,
 		ownerToken:      cfg.OwnerToken,
 		deviceToken:     cfg.DeviceToken,
@@ -204,6 +210,14 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if p == "/api/memory" || strings.HasPrefix(p, "/api/memory/") {
+		if !coordAuthorizeBearer(r, s.ownerToken) {
+			coordWriteUnauthorized(w)
+			return
+		}
+		s.memory.ServeHTTP(w, r)
+		return
+	}
 	if p == "/api/settings" {
 		if !coordAuthorizeBearer(r, s.ownerToken) {
 			coordWriteUnauthorized(w)
