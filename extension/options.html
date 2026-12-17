@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Continuant Browser Bridge</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --fg: #181c24;
+      --muted: #566070;
+      --border: #d8dde6;
+      --accent: #1d5fd6;
+      --accent-hover: #174eb3;
+      --danger: #b42318;
+      --ok: #157347;
+      --warn: #9a6700;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #11141a;
+        --card: #1a1f29;
+        --fg: #edf1f7;
+        --muted: #9aa5b5;
+        --border: #2c3444;
+        --accent: #4c8dff;
+        --accent-hover: #3577eb;
+        --danger: #f06a5f;
+        --ok: #3fb97c;
+        --warn: #e0a938;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.5;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      display: grid;
+      gap: 20px;
+    }
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 1.45rem;
+    }
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+    section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+    }
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+    }
+    .badge[data-state="connected"] { color: var(--ok); border-color: var(--ok); }
+    .badge[data-state="offline"],
+    .badge[data-state="unauthorized"],
+    .badge[data-state="error"] { color: var(--danger); border-color: var(--danger); }
+    .badge[data-state="disconnected"] { color: var(--muted); }
+    .meta {
+      margin-top: 8px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    label {
+      display: block;
+      font-weight: 600;
+      font-size: 0.9rem;
+      margin-bottom: 4px;
+    }
+    .field {
+      margin-bottom: 14px;
+    }
+    input[type="text"],
+    input[type="url"],
+    input[type="password"] {
+      width: 100%;
+      padding: 9px 11px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: transparent;
+      color: var(--fg);
+      font-size: 0.94rem;
+    }
+    .hint {
+      margin: 4px 0 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    button {
+      padding: 8px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--fg);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    button.primary:hover { background: var(--accent-hover); }
+    button.danger {
+      color: var(--danger);
+      border-color: var(--danger);
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .inline-form {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+    .inline-form input {
+      flex: 1;
+    }
+    ul.origin-list {
+      list-style: none;
+      padding: 0;
+      margin: 14px 0 0;
+      display: grid;
+      gap: 8px;
+    }
+    ul.origin-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88rem;
+      word-break: break-all;
+    }
+    .feedback {
+      margin-top: 10px;
+      font-size: 0.88rem;
+      min-height: 1.2em;
+    }
+    .feedback[data-kind="error"] { color: var(--danger); }
+    .feedback[data-kind="ok"] { color: var(--ok); }
+    .rules {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    .rules li + li { margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Continuant Browser Bridge</h1>
+      <p>Choose sites for tab search and grant background navigation separately. Pages opened this way use your signed-in session.</p>
+    </header>
+
+    <section aria-labelledby="status-heading">
+      <h2 id="status-heading">Connection Status</h2>
+      <div class="status-row">
+        <span id="status-badge" class="badge" data-state="disconnected">Disconnected</span>
+        <span id="status-message">Disconnected (opt-in required).</span>
+      </div>
+      <div id="status-meta" class="meta"></div>
+    </section>
+
+    <section aria-labelledby="server-heading">
+      <h2 id="server-heading">Continuant Server &amp; Local Pairing Token</h2>
+      <form id="connection-form" novalidate>
+        <div class="field">
+          <label for="server-origin">Server origin</label>
+          <input id="server-origin" type="url" autocomplete="off" spellcheck="false" placeholder="https://continuant.example.ts.net or http://127.0.0.1:8080" required>
+          <p class="hint">Exact origin only (no path). Use HTTPS over private transport, or loopback HTTP for local testing.</p>
+        </div>
+
+        <div class="field">
+          <label for="pairing-token">Pairing token (<code>CONTINUANT_BROWSER_TOKEN</code>)</label>
+          <input id="pairing-token" type="password" autocomplete="off" spellcheck="false" placeholder="At least 24 printable ASCII characters" required>
+          <p class="hint">Stored strictly in local browser profile storage (never synced, never sent to websites, distinct from owner/device tokens).</p>
+        </div>
+
+        <div class="actions">
+          <button id="connect-btn" type="submit" class="primary">Connect</button>
+          <button id="disconnect-btn" type="button">Disconnect</button>
+          <button id="clear-token-btn" type="button" class="danger">Clear Saved Token</button>
+        </div>
+        <div id="connection-feedback" class="feedback" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+
+    <section aria-labelledby="origins-heading">
+      <h2 id="origins-heading">Permitted HTTPS Origins</h2>
+      <p class="hint" style="margin-bottom: 12px;">Allow reading open tabs on each site. The separate opening permission lets the server load pages on that site in background tabs using this signed-in profile.</p>
+
+      <form id="origin-form" class="inline-form" novalidate>
+        <input id="origin-input" type="url" autocomplete="off" spellcheck="false" placeholder="https://docs.example.com" aria-label="Exact HTTPS origin">
+        <button id="add-origin-btn" type="submit" class="primary">Grant Origin</button>
+      </form>
+      <div id="origin-feedback" class="feedback" role="status" aria-live="polite"></div>
+
+      <ul id="origin-list" class="origin-list"></ul>
+      <p id="origin-empty" class="hint">No HTTPS origins granted yet. All browser tabs remain inaccessible.</p>
+    </section>
+
+    <section aria-labelledby="bounds-heading">
+      <h2 id="bounds-heading">Enforced Safety Boundaries</h2>
+      <ul class="rules">
+        <li>Incognito windows are excluded by manifest and runtime checks.</li>
+        <li>Tab selection runs locally. Only matching permitted pages can supply text.</li>
+        <li>Exact HTTPS origin grants are re-verified before, inside, and after extraction (including after navigation or browser restart).</li>
+        <li>No server-supplied scripts, no cookies, no form inputs, no tab activation, and no page modifications.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script src="lib.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

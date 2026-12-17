@@ -7,23 +7,26 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
 const (
-	coordMaxDecisionsPerReview = 6
-	coordMaxEvidenceBytes      = 12 * 1024
-	coordMaxGoalLen            = 4096
-	coordMinIntervalSec        = 60
-	coordMaxIntervalSec        = 604800
-	coordMaxDeviceTextBytes    = 8192
-	coordMaxDeviceErrorBytes   = 1024
-	coordMinTokenBytes         = 24
-	coordMinErrorBackoff       = 100 * time.Millisecond
-	coordMaxErrorBackoff       = 5 * time.Second
-	coordIdleZeroWaitFloor     = 10 * time.Millisecond
+	coordMaxDecisionsPerReview  = 6
+	coordMaxEvidenceBytes       = 12 * 1024
+	coordMaxSourceExcerptBytes  = 8192
+	coordMaxPromptMessagesBytes = 8192
+	coordMaxGoalLen             = 4096
+	coordMinIntervalSec         = 60
+	coordMaxIntervalSec         = 604800
+	coordMaxDeviceTextBytes     = 8192
+	coordMaxDeviceErrorBytes    = 1024
+	coordMinTokenBytes          = 24
+	coordMinErrorBackoff        = 100 * time.Millisecond
+	coordMaxErrorBackoff        = 5 * time.Second
+	coordIdleZeroWaitFloor      = 10 * time.Millisecond
 )
 
 var (
@@ -272,7 +275,7 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 	}
 	session.Evidence = coordTruncateUTF8(session.Evidence, coordMaxEvidenceBytes)
 
-	if g.URL != "" && !session.InitialFetched {
+	if g.URL != "" && !g.OpenPage && !session.InitialFetched {
 		if s.handleRunCtxErr(ctx, g) {
 			return
 		}
@@ -291,34 +294,99 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 		session.Completed = append(session.Completed, Decision{Action: "browse", Text: g.URL})
 	}
 
+	if g.Browser && !session.BrowserFetched {
+		if s.handleRunCtxErr(ctx, g) {
+			return
+		}
+		if os.Getenv(browserTokenEnvVar) == "" {
+			s.commitFailure(g.ID, g.Revision, "cannot read browser: browser is not configured")
+			return
+		}
+		stepCtx, cancel := context.WithTimeout(ctx, s.stepTimeout)
+		// Only the owner-supplied source can navigate the paired browser.
+		var openURL string
+		if g.OpenPage && g.Once {
+			openURL = g.URL
+		}
+		browserText, err := s.readBrowserFn(stepCtx, g.Goal, openURL)
+		cancel()
+		if err != nil {
+			if s.handleRunCtxErr(ctx, g) {
+				return
+			}
+			msg := brainScrubSecrets(err.Error(), os.Getenv("CONTINUANT_BROWSER_TOKEN"))
+			if msg == "" {
+				msg = "unavailable"
+			}
+			if !g.Once && coordIsTempBrowserErr(err) {
+				s.commitRetryWait(g.ID, g.Revision, "browser unavailable: "+msg)
+				return
+			}
+			s.commitFailure(g.ID, g.Revision, "read browser: "+msg)
+			return
+		}
+		browserText = coordTruncateUTF8(strings.TrimSpace(browserText), coordMaxSourceExcerptBytes)
+		if browserText == "" {
+			browserText = "(empty)"
+		}
+		session.Evidence = coordAppendEvidence(session.Evidence, "browser", browserText)
+		session.BrowserFetched = true
+		session.PrivateEvidence = true
+	}
+
+	activeGoal, priorMessages, unansweredFollowUp := coordGoalPromptContext(g)
+
 	for session.Steps < coordMaxDecisionsPerReview {
 		if s.handleRunCtxErr(ctx, g) {
 			return
 		}
 		session.Steps++
 		evidence := coordTruncateUTF8(session.Evidence, coordMaxEvidenceBytes)
+		profile := s.store.Profile()
+		if profile != "" || priorMessages != "" {
+			session.PrivateEvidence = true
+		}
+		hasPrivateContext := session.LocalEvidence || session.PrivateEvidence || g.Result != "" || len(g.History) > 0
 
 		stepCtx, cancel := context.WithTimeout(ctx, s.stepTimeout)
 		tools := plannerTools{
+			Profile:   profile,
+			Messages:  priorMessages,
+			Once:      g.Once,
 			Read:      g.Device && s.deviceToken != "",
-			Browse:    g.URL != "" && !session.LocalEvidence && g.Result == "" && len(g.History) == 0,
+			Browse:    g.URL != "" && !hasPrivateContext,
 			Completed: session.Completed,
 		}
 		previous := g.Result
 		// Historical reports cannot establish the current state of an offline file.
-		if g.Device && g.URL == "" && !session.LocalEvidence {
+		if !unansweredFollowUp && g.Device && g.URL == "" && !g.Browser && !session.LocalEvidence {
 			previous = ""
-			tools.RequireRead = g.ReportEvidence != ""
+			tools.RequireRead = g.ReportEvidence != "" || g.Result != "" || len(g.History) > 0
+			if tools.RequireRead && priorMessages != "" {
+				var instructions []GoalMessage
+				for _, m := range g.Messages {
+					if m.Role == "user" {
+						instructions = append(instructions, m)
+					}
+				}
+				tools.Messages = coordSerializePriorMessages(instructions, coordMaxPromptMessagesBytes)
+			}
 			if tools.RequireRead && !tools.Read {
 				cancel()
 				s.commitFailure(g.ID, g.Revision, "cannot refresh paired evidence: no device token configured")
 				return
 			}
 		}
-		dec, err := s.decideFn(stepCtx, g.Goal, evidence, previous, tools)
+		dec, err := s.decideFn(stepCtx, activeGoal, evidence, previous, tools)
 		cancel()
 		if err != nil {
 			if s.handleRunCtxErr(ctx, g) {
+				return
+			}
+			if errors.Is(err, errModelUnavailable) {
+				if _, err := s.store.commitRetryAfter(g.ID, g.Revision, "Model temporarily unavailable. Retrying automatically.", time.Minute); err != nil {
+					log.Printf("continuant: defer review for %s: %v", g.ID, err)
+				}
 				return
 			}
 			s.commitFailure(g.ID, g.Revision, fmt.Sprintf("planner error: %v", err))
@@ -357,7 +425,10 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 				s.commitFailure(g.ID, g.Revision, fmt.Sprintf("cannot browse: %v", err))
 				return
 			}
-			hasPrivateContext := session.LocalEvidence || g.Result != "" || len(g.History) > 0
+			if session.PrivateEvidence {
+				s.commitFailure(g.ID, g.Revision, "cannot browse: model-selected browse is disabled when private context is present")
+				return
+			}
 			if hasPrivateContext {
 				if !webSameResource(g.URL, browseURL) {
 					s.commitFailure(g.ID, g.Revision, "cannot browse: only the configured goal url may be fetched when local evidence or a prior report is present")
@@ -421,6 +492,101 @@ func (s *Server) commitFailure(id string, rev int64, msg string) {
 	if _, err := s.store.CommitFailure(id, rev, msg); err != nil {
 		log.Printf("continuant: commit failure for %s: %v", id, err)
 	}
+}
+
+func (s *Server) commitRetryWait(id string, rev int64, msg string) {
+	if _, err := s.store.CommitRetryWait(id, rev, msg); err != nil {
+		log.Printf("continuant: commit retry wait for %s: %v", id, err)
+	}
+}
+
+func coordIsTempBrowserErr(err error) bool {
+	return errors.Is(err, errBrowserUnavailable) || errors.Is(err, errBrowserOverloaded) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func coordGoalPromptContext(g GoalRecord) (string, string, bool) {
+	if len(g.Messages) == 0 {
+		return g.Goal, "", false
+	}
+	lastUserIdx := -1
+	for i := len(g.Messages) - 1; i >= 0; i-- {
+		if g.Messages[i].Role == "user" {
+			lastUserIdx = i
+			break
+		}
+	}
+	if lastUserIdx < 0 {
+		return g.Goal, "", false
+	}
+	activeGoal := g.Messages[lastUserIdx].Text
+	if lastUserIdx == 0 {
+		return activeGoal, "", false
+	}
+	var prior []GoalMessage
+	unansweredFollowUp := lastUserIdx == len(g.Messages)-1
+	if unansweredFollowUp {
+		prior = g.Messages[:lastUserIdx]
+	} else {
+		prior = g.Messages
+	}
+	return activeGoal, coordSerializePriorMessages(prior, coordMaxPromptMessagesBytes), unansweredFollowUp
+}
+
+func coordSerializePriorMessages(msgs []GoalMessage, maxBytes int) string {
+	if len(msgs) == 0 || maxBytes <= 0 {
+		return ""
+	}
+	format := func(m GoalMessage) string {
+		return m.Role + ": " + strings.TrimSpace(m.Text)
+	}
+	parts := make([]string, len(msgs))
+	total := 0
+	for i, m := range msgs {
+		parts[i] = format(m)
+		if i > 0 {
+			total += 2
+		}
+		total += len(parts[i])
+	}
+	if total <= maxBytes {
+		return strings.Join(parts, "\n\n")
+	}
+
+	const ellipsis = "\n\n...\n\n"
+	if len(parts) == 1 {
+		return coordTruncateUTF8(parts[0], maxBytes)
+	}
+	firstLimit := maxBytes / 4
+	if firstLimit < 256 {
+		firstLimit = 256
+	}
+	first := coordTruncateUTF8(parts[0], firstLimit)
+	budget := maxBytes - len(first) - len(ellipsis)
+	if budget <= 0 {
+		return coordTruncateUTF8(parts[len(parts)-1], maxBytes)
+	}
+
+	var kept []string
+	used := 0
+	for i := len(parts) - 1; i >= 1; i-- {
+		p := parts[i]
+		add := len(p)
+		if len(kept) > 0 {
+			add += 2
+		}
+		if used+add > budget {
+			if len(kept) == 0 {
+				kept = append(kept, coordTruncateUTF8(p, budget))
+			}
+			break
+		}
+		kept = append(kept, p)
+		used += add
+	}
+	for i, j := 0, len(kept)-1; i < j; i, j = i+1, j-1 {
+		kept[i], kept[j] = kept[j], kept[i]
+	}
+	return first + ellipsis + strings.Join(kept, "\n\n")
 }
 
 func coordValidateGoalURL(raw string) (string, error) {

@@ -1246,3 +1246,833 @@ func TestDeviceResultWireLimit(t *testing.T) {
 		}
 	}
 }
+
+const testBrowserToken = "browser-secret-token-abcdef123456"
+
+func TestSettingsAPIProfileAndEnvExposure(t *testing.T) {
+	t.Setenv("CONTINUANT_BROWSER_TOKEN", testBrowserToken)
+	t.Setenv("CONTINUANT_MODEL", "test-model-v1")
+
+	store, err := openStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+	defer store.Close()
+
+	var mu sync.Mutex
+	var seenProfiles []string
+
+	srv, err := newServer(store, ServerConfig{
+		OwnerToken:  testOwnerToken,
+		DeviceToken: testDeviceToken,
+		Decide: func(ctx context.Context, goal, evidence, previous string, tools plannerTools) (Decision, error) {
+			mu.Lock()
+			seenProfiles = append(seenProfiles, tools.Profile)
+			mu.Unlock()
+			return Decision{Action: "report", Text: "profile=" + tools.Profile}, nil
+		},
+		FetchPage: func(ctx context.Context, raw string) (string, error) { return "", nil },
+	})
+	if err != nil {
+		t.Fatalf("newServer: %v", err)
+	}
+	srv.Start()
+	defer srv.Close()
+	h := srv.Handler()
+
+	// Auth separation on /api/settings.
+	for _, tok := range []string{"", testDeviceToken, testBrowserToken} {
+		if rec := testJSONReq(t, h, http.MethodGet, "/api/settings", tok, nil); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("GET /api/settings tok=%q: status=%d want 401", tok, rec.Code)
+		}
+	}
+
+	// GET /api/settings exposes capability booleans and model, never secrets/URLs.
+	getRec := testJSONReq(t, h, http.MethodGet, "/api/settings", testOwnerToken, nil)
+	if getRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/settings = %d %s", getRec.Code, getRec.Body.String())
+	}
+	if strings.Contains(getRec.Body.String(), testDeviceToken) || strings.Contains(getRec.Body.String(), testBrowserToken) {
+		t.Fatalf("settings leaked credentials: %s", getRec.Body.String())
+	}
+	var st SettingsView
+	if err := json.Unmarshal(getRec.Body.Bytes(), &st); err != nil {
+		t.Fatalf("decode settings: %v", err)
+	}
+	if st.Profile != "" || st.Paused || !st.Browser || !st.Device || st.Model != "test-model-v1" {
+		t.Fatalf("initial settings = %+v", st)
+	}
+
+	// Profile validation (>4096 bytes, NUL rejected).
+	if rec := testJSONReq(t, h, http.MethodPost, "/api/settings", testOwnerToken, map[string]any{
+		"profile": strings.Repeat("p", coordMaxProfileBytes+1),
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("oversized profile = %d, want 400", rec.Code)
+	}
+	if rec := testJSONReq(t, h, http.MethodPost, "/api/settings", testOwnerToken, map[string]any{
+		"profile": "bad\x00profile",
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("NUL profile = %d, want 400", rec.Code)
+	}
+
+	// Sparse profile update does not alter paused; verify next model call receives it.
+	postProf := testJSONReq(t, h, http.MethodPost, "/api/settings", testOwnerToken, map[string]any{
+		"profile": "Prefer terse bullet points.",
+	})
+	if postProf.Code != http.StatusOK {
+		t.Fatalf("POST profile = %d %s", postProf.Code, postProf.Body.String())
+	}
+	_ = json.Unmarshal(postProf.Body.Bytes(), &st)
+	if st.Profile != "Prefer terse bullet points." || st.Paused {
+		t.Fatalf("after profile update = %+v", st)
+	}
+
+	gRec := testJSONReq(t, h, http.MethodPost, "/api/goals", testOwnerToken, map[string]any{
+		"goal": "check profile", "once": true,
+	})
+	var g GoalView
+	_ = json.Unmarshal(gRec.Body.Bytes(), &g)
+	waitForGoal(t, store, g.ID, func(v GoalView) bool { return v.State == coordStateCompleted })
+
+	// Erase standing instructions and verify next model call sees empty profile.
+	eraseRec := testJSONReq(t, h, http.MethodPost, "/api/settings", testOwnerToken, map[string]any{
+		"profile": "",
+	})
+	if eraseRec.Code != http.StatusOK {
+		t.Fatalf("erase profile = %d %s", eraseRec.Code, eraseRec.Body.String())
+	}
+	_ = json.Unmarshal(eraseRec.Body.Bytes(), &st)
+	if st.Profile != "" {
+		t.Fatalf("erased profile = %q, want empty", st.Profile)
+	}
+
+	runRec := testJSONReq(t, h, http.MethodPost, "/api/goals/"+g.ID+"/run", testOwnerToken, nil)
+	if runRec.Code != http.StatusOK {
+		t.Fatalf("rerun = %d", runRec.Code)
+	}
+	waitForGoal(t, store, g.ID, func(v GoalView) bool {
+		return v.State == coordStateCompleted && v.Result == "profile="
+	})
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(seenProfiles) < 2 || seenProfiles[0] != "Prefer terse bullet points." || seenProfiles[len(seenProfiles)-1] != "" {
+		t.Fatalf("seenProfiles = %q", seenProfiles)
+	}
+}
+
+func TestGlobalPauseRevokesInFlightAndPendingJobsAcrossRestartAndResume(t *testing.T) {
+	dir := t.TempDir()
+	store1, err := openStore(dir, nil)
+	if err != nil {
+		t.Fatalf("openStore 1: %v", err)
+	}
+
+	inFlightStarted := make(chan struct{}, 1)
+	inFlightCancelled := make(chan struct{}, 1)
+	releaseInFlight := make(chan struct{})
+	var runCalls atomic.Int32
+
+	makeDecide := func(allowBlock bool) func(context.Context, string, string, string, plannerTools) (Decision, error) {
+		return func(ctx context.Context, goal, evidence, previous string, tools plannerTools) (Decision, error) {
+			switch goal {
+			case "slow-in-flight":
+				if allowBlock && runCalls.Add(1) == 1 {
+					inFlightStarted <- struct{}{}
+					<-ctx.Done()
+					inFlightCancelled <- struct{}{}
+					<-releaseInFlight
+					// Deliberately return a report after cancel to test revision guard even after resume.
+					return Decision{Action: "report", Text: "stale pre-pause report"}, nil
+				}
+				return Decision{Action: "report", Text: "fresh post-resume report"}, nil
+			case "device-pending":
+				if !strings.Contains(evidence, "fresh device data") {
+					return Decision{Action: "read", Text: "notes.md"}, nil
+				}
+				return Decision{Action: "report", Text: "used fresh device data"}, nil
+			default:
+				return Decision{Action: "report", Text: "individually paused should not run"}, nil
+			}
+		}
+	}
+
+	srv1, err := newServer(store1, ServerConfig{
+		OwnerToken:  testOwnerToken,
+		DeviceToken: testDeviceToken,
+		Decide:      makeDecide(true),
+		FetchPage:   func(ctx context.Context, raw string) (string, error) { return "", nil },
+	})
+	if err != nil {
+		t.Fatalf("newServer 1: %v", err)
+	}
+	h1 := srv1.Handler()
+
+	// Establish the individual pause before the scheduler can claim this goal.
+	pRec := testJSONReq(t, h1, http.MethodPost, "/api/goals", testOwnerToken, map[string]any{
+		"goal": "indiv-paused", "interval": 300,
+	})
+	var gIndiv GoalView
+	_ = json.Unmarshal(pRec.Body.Bytes(), &gIndiv)
+	if rec := testJSONReq(t, h1, http.MethodPost, "/api/goals/"+gIndiv.ID+"/pause", testOwnerToken, nil); rec.Code != http.StatusOK {
+		t.Fatalf("pause individual goal = %d", rec.Code)
+	}
+	srv1.Start()
+
+	// Create device-pending goal and wait until it leases a device job.
+	dRec := testJSONReq(t, h1, http.MethodPost, "/api/goals", testOwnerToken, map[string]any{
+		"goal": "device-pending", "interval": 300, "device": true,
+	})
+	var gDev GoalView
+	_ = json.Unmarshal(dRec.Body.Bytes(), &gDev)
+	waitForGoal(t, store1, gDev.ID, func(v GoalView) bool { return v.State == coordStateWaiting && v.Pending == "notes.md" })
+	jobRec1 := testJSONReq(t, h1, http.MethodGet, "/api/device/job", testDeviceToken, nil)
+	if jobRec1.Code != http.StatusOK {
+		t.Fatalf("GET device job = %d", jobRec1.Code)
+	}
+	var oldJob deviceJobResponse
+	_ = json.Unmarshal(jobRec1.Body.Bytes(), &oldJob)
+
+	// Start slow in-flight goal.
+	sRec := testJSONReq(t, h1, http.MethodPost, "/api/goals", testOwnerToken, map[string]any{
+		"goal": "slow-in-flight", "interval": 300,
+	})
+	var gSlow GoalView
+	_ = json.Unmarshal(sRec.Body.Bytes(), &gSlow)
+	<-inFlightStarted
+
+	// Global pause stops active review and revokes pending device job.
+	pauseRec := testJSONReq(t, h1, http.MethodPost, "/api/settings", testOwnerToken, map[string]any{"paused": true})
+	if pauseRec.Code != http.StatusOK {
+		t.Fatalf("POST global pause = %d %s", pauseRec.Code, pauseRec.Body.String())
+	}
+	select {
+	case <-inFlightCancelled:
+	case <-time.After(time.Second):
+		t.Fatal("in-flight worker was not cancelled by global pause")
+	}
+
+	// Old device job rejected with 409 while paused.
+	if rec := testJSONReq(t, h1, http.MethodPost, "/api/device/result", testDeviceToken, map[string]any{
+		"id": oldJob.ID, "text": "stale device result",
+	}); rec.Code != http.StatusConflict {
+		t.Fatalf("revoked device job while paused = %d, want 409", rec.Code)
+	}
+
+	// Release old worker BEFORE shutdown; its stale commit must be discarded.
+	close(releaseInFlight)
+	srv1.Close()
+	_ = store1.Close()
+
+	// Restart while globally paused: nothing dispatches.
+	store2, err := openStore(dir, nil)
+	if err != nil {
+		t.Fatalf("openStore 2: %v", err)
+	}
+	defer store2.Close()
+	if err := store2.Recover(true); err != nil {
+		t.Fatalf("Recover: %v", err)
+	}
+	var postRestartCalls atomic.Int32
+	srv2, err := newServer(store2, ServerConfig{
+		OwnerToken:  testOwnerToken,
+		DeviceToken: testDeviceToken,
+		Decide: func(ctx context.Context, goal, evidence, previous string, tools plannerTools) (Decision, error) {
+			postRestartCalls.Add(1)
+			return makeDecide(false)(ctx, goal, evidence, previous, tools)
+		},
+		FetchPage: func(ctx context.Context, raw string) (string, error) { return "", nil },
+	})
+	if err != nil {
+		t.Fatalf("newServer 2: %v", err)
+	}
+	srv2.Start()
+	defer srv2.Close()
+	h2 := srv2.Handler()
+
+	time.Sleep(50 * time.Millisecond)
+	if postRestartCalls.Load() != 0 {
+		t.Fatalf("dispatched %d reviews while globally paused after restart", postRestartCalls.Load())
+	}
+
+	// Resume globally: individual pause survives; old device job stays 409; fresh work completes.
+	resRec := testJSONReq(t, h2, http.MethodPost, "/api/settings", testOwnerToken, map[string]any{"paused": false})
+	if resRec.Code != http.StatusOK {
+		t.Fatalf("POST global resume = %d", resRec.Code)
+	}
+
+	// Old device job must STILL be rejected even after resume.
+	if rec := testJSONReq(t, h2, http.MethodPost, "/api/device/result", testDeviceToken, map[string]any{
+		"id": oldJob.ID, "text": "stale after resume",
+	}); rec.Code != http.StatusConflict {
+		t.Fatalf("revoked device job after resume = %d, want 409", rec.Code)
+	}
+
+	waitForGoal(t, store2, gSlow.ID, func(v GoalView) bool {
+		return v.State == coordStateWaiting && v.Result == "fresh post-resume report"
+	})
+	waitForGoal(t, store2, gDev.ID, func(v GoalView) bool {
+		return v.State == coordStateWaiting && v.Pending == "notes.md"
+	})
+	jobRec2 := testJSONReq(t, h2, http.MethodGet, "/api/device/job", testDeviceToken, nil)
+	if jobRec2.Code != http.StatusOK {
+		t.Fatalf("GET new device job after resume = %d", jobRec2.Code)
+	}
+	var newJob deviceJobResponse
+	_ = json.Unmarshal(jobRec2.Body.Bytes(), &newJob)
+	if newJob.ID == "" || newJob.ID == oldJob.ID {
+		t.Fatalf("expected new job ID after global pause revocation, got %q (old %q)", newJob.ID, oldJob.ID)
+	}
+	if rec := testJSONReq(t, h2, http.MethodPost, "/api/device/result", testDeviceToken, map[string]any{
+		"id": newJob.ID, "text": "fresh device data",
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("POST new device job = %d", rec.Code)
+	}
+	waitForGoal(t, store2, gDev.ID, func(v GoalView) bool {
+		return v.State == coordStateWaiting && v.Result == "used fresh device data"
+	})
+
+	for _, item := range store2.ListGoals() {
+		if item.ID == gIndiv.ID && (item.State != coordStatePaused || item.Result != "") {
+			t.Fatalf("individually paused goal was mutated by global pause/resume: %+v", item)
+		}
+		if item.ID == gSlow.ID && strings.Contains(item.Result, "stale") {
+			t.Fatalf("stale pre-pause result published: %+v", item)
+		}
+	}
+}
+
+func TestOnceGoalAndFollowUpConversationSupersede(t *testing.T) {
+	store, err := openStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+	defer store.Close()
+
+	var mu sync.Mutex
+	type callInfo struct {
+		goal     string
+		messages string
+		once     bool
+	}
+	var calls []callInfo
+	slowStarted := make(chan struct{}, 1)
+	releaseSlow := make(chan struct{})
+
+	srv, err := newServer(store, ServerConfig{
+		OwnerToken: testOwnerToken,
+		Decide: func(ctx context.Context, goal, evidence, previous string, tools plannerTools) (Decision, error) {
+			mu.Lock()
+			calls = append(calls, callInfo{goal: goal, messages: tools.Messages, once: tools.Once})
+			mu.Unlock()
+
+			switch goal {
+			case "Summarize project":
+				return Decision{Action: "report", Text: "Project has 3 milestones."}, nil
+			case "Format as 2 bullets":
+				return Decision{Action: "report", Text: "- Milestone 1\n- Milestone 2"}, nil
+			case "Slow question":
+				slowStarted <- struct{}{}
+				<-releaseSlow
+				return Decision{Action: "report", Text: "stale slow answer"}, nil
+			case "Actually answer quickly":
+				return Decision{Action: "report", Text: "quick follow-up answer"}, nil
+			default:
+				return Decision{Action: "wait"}, nil
+			}
+		},
+		FetchPage: func(ctx context.Context, raw string) (string, error) { return "static page", nil },
+	})
+	if err != nil {
+		t.Fatalf("newServer: %v", err)
+	}
+	srv.Start()
+	defer srv.Close()
+	h := srv.Handler()
+
+	// Create once goal without interval -> interval=0, once=true, completes on report.
+	cRec := testJSONReq(t, h, http.MethodPost, "/api/goals", testOwnerToken, map[string]any{
+		"goal": "Summarize project",
+		"url":  "https://example.com/project",
+		"once": true,
+	})
+	if cRec.Code != http.StatusCreated {
+		t.Fatalf("POST once goal = %d %s", cRec.Code, cRec.Body.String())
+	}
+	var g GoalView
+	_ = json.Unmarshal(cRec.Body.Bytes(), &g)
+	if !g.Once || g.Interval != 0 || g.Browser {
+		t.Fatalf("created once goal = %+v", g)
+	}
+
+	done1 := waitForGoal(t, store, g.ID, func(v GoalView) bool { return v.State == coordStateCompleted })
+	if done1.Next != "" || done1.Result != "Project has 3 milestones." || len(done1.Messages) != 2 {
+		t.Fatalf("completed once goal = %+v", done1)
+	}
+
+	// Validate message endpoint errors.
+	if rec := testJSONReq(t, h, http.MethodPost, "/api/goals/"+g.ID+"/message", testOwnerToken, map[string]any{"text": "   "}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty message = %d, want 400", rec.Code)
+	}
+	if rec := testJSONReq(t, h, http.MethodPost, "/api/goals/"+g.ID+"/message", testOwnerToken, map[string]any{"text": strings.Repeat("m", coordMaxMessageBytes+1)}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("oversized message = %d, want 400", rec.Code)
+	}
+	if rec := testJSONReq(t, h, http.MethodPost, "/api/goals/nonexistent/message", testOwnerToken, map[string]any{"text": "hi"}); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown goal message = %d, want 404", rec.Code)
+	}
+
+	// Follow-up reopens completed goal, passes newest owner message as goal & prior exchange in tools.Messages,
+	// and drops old digest so identical page evidence still records the new answer.
+	mRec := testJSONReq(t, h, http.MethodPost, "/api/goals/"+g.ID+"/message", testOwnerToken, map[string]any{
+		"text": "Format as 2 bullets",
+	})
+	if mRec.Code != http.StatusOK {
+		t.Fatalf("POST follow-up = %d %s", mRec.Code, mRec.Body.String())
+	}
+	done2 := waitForGoal(t, store, g.ID, func(v GoalView) bool {
+		return v.State == coordStateCompleted && v.Result == "- Milestone 1\n- Milestone 2"
+	})
+	if len(done2.Messages) != 4 || done2.Messages[0].Text != "Summarize project" || done2.Messages[2].Text != "Format as 2 bullets" || done2.Messages[3].Role != "assistant" {
+		t.Fatalf("conversation after follow-up = %+v", done2.Messages)
+	}
+
+	mu.Lock()
+	if len(calls) < 2 {
+		mu.Unlock()
+		t.Fatalf("expected >= 2 decide calls, got %d", len(calls))
+	}
+	if !calls[0].once || calls[0].goal != "Summarize project" || calls[0].messages != "" {
+		mu.Unlock()
+		t.Fatalf("first decide call = %+v", calls[0])
+	}
+	if !calls[1].once || calls[1].goal != "Format as 2 bullets" || !strings.Contains(calls[1].messages, "Summarize project") || !strings.Contains(calls[1].messages, "Project has 3 milestones.") {
+		mu.Unlock()
+		t.Fatalf("follow-up decide call = %+v", calls[1])
+	}
+	mu.Unlock()
+
+	// Follow-up supersedes an unfinished review.
+	sRec := testJSONReq(t, h, http.MethodPost, "/api/goals", testOwnerToken, map[string]any{
+		"goal": "Slow question", "once": true,
+	})
+	var gSlow GoalView
+	_ = json.Unmarshal(sRec.Body.Bytes(), &gSlow)
+	<-slowStarted
+
+	if rec := testJSONReq(t, h, http.MethodPost, "/api/goals/"+gSlow.ID+"/message", testOwnerToken, map[string]any{
+		"text": "Actually answer quickly",
+	}); rec.Code != http.StatusOK {
+		t.Fatalf("superseding follow-up = %d", rec.Code)
+	}
+	waitForGoal(t, store, gSlow.ID, func(v GoalView) bool {
+		return v.State == coordStateCompleted && v.Result == "quick follow-up answer"
+	})
+	close(releaseSlow)
+	time.Sleep(40 * time.Millisecond)
+	for _, item := range store.ListGoals() {
+		if item.ID == gSlow.ID && item.Result != "quick follow-up answer" {
+			t.Fatalf("superseded worker overwrote follow-up answer: %+v", item)
+		}
+	}
+}
+
+func TestGrantValidationBrowserIsolationAndRoutes(t *testing.T) {
+	t.Setenv("CONTINUANT_BROWSER_TOKEN", "")
+	storeUnavail, err := openStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatalf("openStore unavail: %v", err)
+	}
+	defer storeUnavail.Close()
+	srvUnavail, err := newServer(storeUnavail, ServerConfig{
+		OwnerToken: testOwnerToken,
+		Decide: func(ctx context.Context, goal, evidence, previous string, tools plannerTools) (Decision, error) {
+			return Decision{Action: "wait"}, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("newServer unavail: %v", err)
+	}
+	if rec := testJSONReq(t, srvUnavail.Handler(), http.MethodPost, "/api/goals", testOwnerToken, map[string]any{
+		"goal": "need browser", "interval": 300, "browser": true,
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("unavailable browser grant = %d, want 400", rec.Code)
+	}
+
+	for _, token := range []string{testOwnerToken, testDeviceToken} {
+		t.Setenv(browserTokenEnvVar, token)
+		if _, err := newServer(storeUnavail, ServerConfig{OwnerToken: testOwnerToken, DeviceToken: testDeviceToken}); err == nil {
+			t.Fatal("accepted a shared browser token")
+		}
+	}
+	t.Setenv("CONTINUANT_BROWSER_TOKEN", testBrowserToken)
+
+	store, err := openStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+	defer store.Close()
+
+	prof := "SECRET_OWNER_PROFILE"
+	if _, _, err := store.UpdateSettings(&prof, nil); err != nil {
+		t.Fatalf("set profile: %v", err)
+	}
+
+	var browserCalls atomic.Int32
+	var browserQueriesMu sync.Mutex
+	var browserQueries []string
+	var fetchedURLsMu sync.Mutex
+	var fetchedURLs []string
+	var browseAllowedSeen atomic.Bool
+
+	srv, err := newServer(store, ServerConfig{
+		OwnerToken:  testOwnerToken,
+		DeviceToken: testDeviceToken,
+		ReadBrowser: func(ctx context.Context, query, openURL string) (string, error) {
+			browserCalls.Add(1)
+			browserQueriesMu.Lock()
+			browserQueries = append(browserQueries, query)
+			browserQueriesMu.Unlock()
+			return "Tab: Sprint Board - 2 blockers", nil
+		},
+		HandleBrowser: func(w http.ResponseWriter, r *http.Request) {
+			coordWriteJSON(w, http.StatusOK, map[string]string{"path": r.URL.Path, "routed": "browser"})
+		},
+		FetchPage: func(ctx context.Context, raw string) (string, error) {
+			fetchedURLsMu.Lock()
+			fetchedURLs = append(fetchedURLs, raw)
+			fetchedURLsMu.Unlock()
+			return "public page body", nil
+		},
+		Decide: func(ctx context.Context, goal, evidence, previous string, tools plannerTools) (Decision, error) {
+			if tools.Browse {
+				browseAllowedSeen.Store(true)
+			}
+			switch goal {
+			case "ungranted-goal":
+				return Decision{Action: "report", Text: "no private sources used"}, nil
+			case "combined-browser-device":
+				if !strings.Contains(evidence, "local-file-body") {
+					return Decision{Action: "read", Text: "notes.md"}, nil
+				}
+				if !strings.Contains(evidence, "Sprint Board") {
+					return Decision{}, fmt.Errorf("missing browser evidence: %q", evidence)
+				}
+				return Decision{Action: "report", Text: "combined complete"}, nil
+			case "browser-block-browse":
+				return Decision{Action: "browse", Text: "https://example.com/status?leak=DesignReview"}, nil
+			default:
+				return Decision{Action: "report", Text: "ok"}, nil
+			}
+		},
+	})
+	if err != nil {
+		t.Fatalf("newServer: %v", err)
+	}
+	srv.Start()
+	defer srv.Close()
+	h := srv.Handler()
+
+	// /api/browser/* routed to handleBrowser before /api/ 404 fallback without requiring owner auth.
+	bRec := testJSONReq(t, h, http.MethodGet, "/api/browser/status", "", nil)
+	if bRec.Code != http.StatusOK || !strings.Contains(bRec.Body.String(), `"routed":"browser"`) {
+		t.Fatalf("GET /api/browser/status = %d %s", bRec.Code, bRec.Body.String())
+	}
+
+	// Ungranted goal must NOT call readBrowser.
+	uRec := testJSONReq(t, h, http.MethodPost, "/api/goals", testOwnerToken, map[string]any{
+		"goal": "ungranted-goal", "once": true,
+	})
+	var gUngranted GoalView
+	_ = json.Unmarshal(uRec.Body.Bytes(), &gUngranted)
+	waitForGoal(t, store, gUngranted.ID, func(v GoalView) bool { return v.State == coordStateCompleted })
+	if browserCalls.Load() != 0 {
+		t.Fatalf("ungranted goal invoked sources: browser=%d", browserCalls.Load())
+	}
+
+	cRec := testJSONReq(t, h, http.MethodPost, "/api/goals", testOwnerToken, map[string]any{
+		"goal": "combined-browser-device", "once": true, "browser": true, "device": true,
+	})
+	if cRec.Code != http.StatusCreated {
+		t.Fatalf("create combined goal = %d %s", cRec.Code, cRec.Body.String())
+	}
+	var gComb GoalView
+	_ = json.Unmarshal(cRec.Body.Bytes(), &gComb)
+	waitForGoal(t, store, gComb.ID, func(v GoalView) bool { return v.State == coordStateWaiting && v.Pending == "notes.md" })
+
+	jobRec := testJSONReq(t, h, http.MethodGet, "/api/device/job", testDeviceToken, nil)
+	var job deviceJobResponse
+	_ = json.Unmarshal(jobRec.Body.Bytes(), &job)
+	testJSONReq(t, h, http.MethodPost, "/api/device/result", testDeviceToken, map[string]any{
+		"id": job.ID, "text": "local-file-body",
+	})
+	waitForGoal(t, store, gComb.ID, func(v GoalView) bool {
+		return v.State == coordStateCompleted && v.Result == "combined complete"
+	})
+
+	if browserCalls.Load() != 1 {
+		t.Fatalf("expected exactly 1 call per review across device resume: browser=%d", browserCalls.Load())
+	}
+	browserQueriesMu.Lock()
+	if len(browserQueries) != 1 || browserQueries[0] != "combined-browser-device" || strings.Contains(browserQueries[0], "SECRET_OWNER_PROFILE") {
+		browserQueriesMu.Unlock()
+		t.Fatalf("unexpected browser query: %q", browserQueries)
+	}
+	browserQueriesMu.Unlock()
+
+	// Browser + URL blocks model-selected browse (tools.Browse=false and runner enforces rejection).
+	cbRec := testJSONReq(t, h, http.MethodPost, "/api/goals", testOwnerToken, map[string]any{
+		"goal": "browser-block-browse", "url": "https://example.com/status", "once": true, "browser": true,
+	})
+	var gBlock GoalView
+	_ = json.Unmarshal(cbRec.Body.Bytes(), &gBlock)
+	failed := waitForGoal(t, store, gBlock.ID, func(v GoalView) bool { return v.State == coordStateFailed })
+	if !strings.Contains(failed.Error, "cannot browse") {
+		t.Fatalf("expected browse blocked error, got %q", failed.Error)
+	}
+	if browseAllowedSeen.Load() {
+		t.Fatal("tools.Browse should have been false whenever private context/profile was present")
+	}
+	fetchedURLsMu.Lock()
+	for _, u := range fetchedURLs {
+		if strings.Contains(u, "leak=") {
+			fetchedURLsMu.Unlock()
+			t.Fatalf("leaked private data via browse URL: %s", u)
+		}
+	}
+	fetchedURLsMu.Unlock()
+}
+
+func TestScheduledGoalRetriesTemporarilyUnavailableBrowser(t *testing.T) {
+	t.Setenv("CONTINUANT_BROWSER_TOKEN", testBrowserToken)
+
+	var clockMu sync.Mutex
+	now := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	clock := func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return now
+	}
+
+	store, err := openStore(t.TempDir(), clock)
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+	defer store.Close()
+
+	var schedAttempts atomic.Int32
+	srv, err := newServer(store, ServerConfig{
+		OwnerToken: testOwnerToken,
+		Now:        clock,
+		ReadBrowser: func(ctx context.Context, query, openURL string) (string, error) {
+			if query == "once-offline" {
+				return "", errBrowserUnavailable
+			}
+			if schedAttempts.Add(1) == 1 {
+				return "", errBrowserUnavailable
+			}
+			return "Tab: Inbox - 1 new message", nil
+		},
+		Decide: func(ctx context.Context, goal, evidence, previous string, tools plannerTools) (Decision, error) {
+			return Decision{Action: "report", Text: "Browser ready: " + strings.TrimSpace(evidence)}, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("newServer: %v", err)
+	}
+	srv.Start()
+	defer srv.Close()
+	h := srv.Handler()
+
+	// Scheduled goal retries later instead of failing permanently.
+	sRec := testJSONReq(t, h, http.MethodPost, "/api/goals", testOwnerToken, map[string]any{
+		"goal": "watch-browser-tab", "interval": 60, "browser": true,
+	})
+	if sRec.Code != http.StatusCreated {
+		t.Fatalf("create scheduled browser goal = %d %s", sRec.Code, sRec.Body.String())
+	}
+	var gSched GoalView
+	_ = json.Unmarshal(sRec.Body.Bytes(), &gSched)
+
+	waiting := waitForGoal(t, store, gSched.ID, func(v GoalView) bool {
+		return v.State == coordStateWaiting && v.Next != "" && strings.Contains(v.Error, "browser unavailable")
+	})
+	if waiting.Result != "" {
+		t.Fatalf("expected empty result on unavailable retry, got %+v", waiting)
+	}
+
+	// Advance clock past interval and wake -> second attempt succeeds and clears error.
+	clockMu.Lock()
+	now = now.Add(61 * time.Second)
+	clockMu.Unlock()
+	srv.wake()
+
+	done := waitForGoal(t, store, gSched.ID, func(v GoalView) bool {
+		return v.State == coordStateWaiting && strings.Contains(v.Result, "Inbox - 1 new message") && v.Error == ""
+	})
+	if schedAttempts.Load() < 2 || len(done.History) != 1 {
+		t.Fatalf("expected retry success, attempts=%d view=%+v", schedAttempts.Load(), done)
+	}
+
+	// One-time goal with unavailable browser fails cleanly rather than completing or looping.
+	oRec := testJSONReq(t, h, http.MethodPost, "/api/goals", testOwnerToken, map[string]any{
+		"goal": "once-offline", "once": true, "browser": true,
+	})
+	var gOnce GoalView
+	_ = json.Unmarshal(oRec.Body.Bytes(), &gOnce)
+	failedOnce := waitForGoal(t, store, gOnce.ID, func(v GoalView) bool { return v.State == coordStateFailed })
+	if !strings.Contains(failedOnce.Error, "unavailable") {
+		t.Fatalf("once offline browser error = %q", failedOnce.Error)
+	}
+}
+
+func TestUnavailableModelResumesFollowUpAfterRestart(t *testing.T) {
+	var online atomic.Bool
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !online.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		io.WriteString(w, `{"choices":[{"message":{"content":"second answer"}}]}`)
+	}))
+	defer provider.Close()
+	t.Setenv("CONTINUANT_MODEL", "test")
+	t.Setenv("CONTINUANT_BASE_URL", provider.URL+"/v1")
+	dir := t.TempDir()
+	now := time.Now().UTC()
+	clock := func() time.Time { return now }
+	db, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { db.Close() }()
+	goal, err := db.CreateGoalWithOptions("first question", "", 0, GoalOptions{Once: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	initial, ok, err := db.ClaimDueGoal()
+	if !ok || err != nil {
+		t.Fatal(err)
+	}
+	if ok, err = db.CommitReport(initial.ID, initial.Revision, "first answer", ""); !ok || err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = db.AddGoalMessage(goal.ID, "follow up"); err != nil {
+		t.Fatal(err)
+	}
+	run := func() {
+		t.Helper()
+		srv, err := newServer(db, ServerConfig{OwnerToken: testOwnerToken})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer srv.Close()
+		claim, ok, err := db.ClaimDueGoal()
+		if !ok || err != nil {
+			t.Fatalf("expected due goal: %v", err)
+		}
+		srv.runGoalReview(context.Background(), claim)
+	}
+	run()
+	v := db.ListGoals()[0]
+	if v.State != coordStateWaiting || v.Next == "" || v.Error == "" || v.Result != "first answer" {
+		t.Fatalf("unavailable provider lost follow-up: %+v", v)
+	}
+	db.Close()
+	db, err = openStore(dir, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Recover(false); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := db.ClaimDueGoal(); ok || err != nil {
+		t.Fatalf("retry fired before deadline: %v", err)
+	}
+	now = now.Add(5 * time.Minute)
+	online.Store(true)
+	run()
+	v = db.ListGoals()[0]
+	if v.State != coordStateCompleted || v.Result != "second answer" || len(v.Messages) != 4 || v.Error != "" {
+		t.Fatalf("resumed follow-up: %+v", v)
+	}
+}
+
+func TestOpenPageRequiresOwnerURLAndOneTimeBrowserGrant(t *testing.T) {
+	t.Setenv(browserTokenEnvVar, testBrowserToken)
+	db, err := openStore(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	srv, err := newServer(db, ServerConfig{OwnerToken: testOwnerToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	const link = "https://docs.example.org/guide"
+	for _, tc := range []struct {
+		once, browser bool
+		url           string
+		status        int
+	}{
+		{true, false, link, 400}, {false, true, link, 400}, {true, true, "", 400}, {true, true, "https://localhost/", 400}, {true, true, link, 201},
+	} {
+		interval := 0
+		if !tc.once {
+			interval = 60
+		}
+		rec := testJSONReq(t, srv.Handler(), "POST", "/api/goals", testOwnerToken, map[string]any{"once": tc.once, "interval": interval, "browser": tc.browser, "url": tc.url, "open_page": true, "goal": "Summarize this guide"})
+		if rec.Code != tc.status {
+			t.Fatalf("%+v: %d %s", tc, rec.Code, rec.Body.String())
+		}
+		if tc.status == 201 && !strings.Contains(rec.Body.String(), `"open_page":true`) {
+			t.Fatal("open grant missing")
+		}
+	}
+}
+
+func TestScheduledDeviceRefreshAfterConversationOnlyReply(t *testing.T) {
+	now := time.Now()
+	db, err := openStore(t.TempDir(), func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	goal, err := db.CreateGoal("Track status.md", "", 60, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, source := range []string{"first observation", ""} {
+		if i == 1 {
+			if _, _, err := db.AddGoalMessage(goal.ID, "Summarize more briefly"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		g, ok, err := db.ClaimDueGoal()
+		if !ok || err != nil {
+			t.Fatal(err)
+		}
+		if ok, err = db.CommitReport(goal.ID, g.Revision, "outdated answer", source); !ok || err != nil {
+			t.Fatal(err)
+		}
+	}
+	now = now.Add(2 * time.Minute)
+	srv, err := newServer(db, ServerConfig{OwnerToken: testOwnerToken, DeviceToken: testDeviceToken, Decide: func(_ context.Context, goal, evidence, previous string, tools plannerTools) (Decision, error) {
+		if !tools.RequireRead || previous != "" || strings.Contains(tools.Messages, "outdated answer") || !strings.Contains(tools.Messages, "status.md") {
+			t.Errorf("wrong pre-read context: %+v", tools)
+		}
+		return Decision{Action: "read", Text: "status.md"}, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	g, ok, err := db.ClaimDueGoal()
+	if !ok || err != nil {
+		t.Fatal(err)
+	}
+	srv.runGoalReview(context.Background(), g)
+	if v := db.ListGoals()[0]; v.Pending != "status.md" {
+		t.Fatalf("missing device job: %+v", v)
+	}
+}

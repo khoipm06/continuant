@@ -601,3 +601,353 @@ func TestFailedSaveReleasesClaim(t *testing.T) {
 		})
 	}
 }
+
+func TestStoreOldStateDefaults(t *testing.T) {
+	dir := t.TempDir()
+	oldJSON := `{
+  "version": 1,
+  "goals": [
+    {
+      "id": "legacy-1",
+      "goal": "Track releases",
+      "url": "https://example.com/releases",
+      "interval": 300,
+      "device": false,
+      "state": "waiting",
+      "created_at": "2026-12-17T10:00:00Z",
+      "updated_at": "2026-12-17T10:05:00Z",
+      "next_run": "2026-12-17T10:10:00Z",
+      "result": "v1.2 released",
+      "error": "",
+      "history": [{"time": "2026-12-17T10:05:00Z", "text": "v1.2 released"}],
+      "revision": 2
+    },
+    {
+      "id": "legacy-2",
+      "goal": "Check notes",
+      "url": "",
+      "interval": 120,
+      "device": true,
+      "state": "ready",
+      "created_at": "2026-12-17T10:01:00Z",
+      "updated_at": "2026-12-17T10:01:00Z",
+      "next_run": "2026-12-17T10:01:00Z",
+      "result": "",
+      "error": "",
+      "history": [],
+      "revision": 1
+    }
+  ]
+}`
+	if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte(oldJSON), 0o600); err != nil {
+		t.Fatalf("write legacy state: %v", err)
+	}
+
+	s, err := openStore(dir, nil)
+	if err != nil {
+		t.Fatalf("openStore legacy: %v", err)
+	}
+	defer s.Close()
+
+	profile, paused := s.Settings()
+	if profile != "" || paused {
+		t.Fatalf("legacy settings = (%q, %v), want ('', false)", profile, paused)
+	}
+
+	byID := map[string]GoalView{}
+	for _, g := range s.ListGoals() {
+		byID[g.ID] = g
+	}
+	g1 := byID["legacy-1"]
+	if g1.Once || g1.Browser {
+		t.Fatalf("legacy-1 new grant/once flags defaulted wrong: %+v", g1)
+	}
+	if len(g1.Messages) != 2 || g1.Messages[0].Role != "user" || g1.Messages[0].Text != "Track releases" ||
+		g1.Messages[1].Role != "assistant" || g1.Messages[1].Text != "v1.2 released" {
+		t.Fatalf("legacy-1 messages = %+v", g1.Messages)
+	}
+	g2 := byID["legacy-2"]
+	if len(g2.Messages) != 1 || g2.Messages[0].Role != "user" || g2.Messages[0].Text != "Check notes" {
+		t.Fatalf("legacy-2 messages = %+v", g2.Messages)
+	}
+}
+
+func TestStoreOnceCompletionFollowUpAndMessageBounds(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 17, 16, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+
+	s, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+
+	g, err := s.CreateGoalWithOptions("Draft status update", "", 300, GoalOptions{Once: true})
+	if err != nil {
+		t.Fatalf("CreateGoalWithOptions: %v", err)
+	}
+	if !g.Once || g.Interval != 0 || len(g.Messages) != 1 || g.Messages[0].Role != "user" || g.Messages[0].Text != "Draft status update" {
+		t.Fatalf("created once goal = %+v", g)
+	}
+
+	rec, ok, err := s.ClaimDueGoal()
+	if err != nil || !ok {
+		t.Fatalf("ClaimDueGoal: ok=%v err=%v", ok, err)
+	}
+	now = now.Add(time.Minute)
+	if applied, err := s.CommitReport(rec.ID, rec.Revision, "Initial draft", "same-evidence"); err != nil || !applied {
+		t.Fatalf("CommitReport: applied=%v err=%v", applied, err)
+	}
+
+	view := s.ListGoals()[0]
+	if view.State != coordStateCompleted || view.Next != "" || view.Pending != "" || len(view.Messages) != 2 {
+		t.Fatalf("completed once view = %+v", view)
+	}
+	if _, ok, err := s.ClaimDueGoal(); err != nil || ok {
+		t.Fatalf("completed once goal should not be claimed again: ok=%v err=%v", ok, err)
+	}
+	if _, ok := s.NextWakeTime(); ok {
+		t.Fatal("completed once goal should not have wake time")
+	}
+
+	// Restart recovery preserves completed state.
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	s2, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer s2.Close()
+	if err := s2.Recover(false); err != nil {
+		t.Fatalf("Recover: %v", err)
+	}
+	if got := s2.ListGoals()[0]; got.State != coordStateCompleted || got.Next != "" {
+		t.Fatalf("after restart once goal = %+v, want completed", got)
+	}
+
+	// Follow-up drops old digest and allows fresh report even with identical evidence.
+	now = now.Add(time.Minute)
+	fv, _, err := s2.AddGoalMessage(g.ID, "Shorten to one line")
+	if err != nil {
+		t.Fatalf("AddGoalMessage: %v", err)
+	}
+	if fv.State != coordStateReady || len(fv.Messages) != 3 || fv.Messages[2].Text != "Shorten to one line" {
+		t.Fatalf("after follow-up = %+v", fv)
+	}
+	rec2, ok, err := s2.ClaimDueGoal()
+	if err != nil || !ok {
+		t.Fatalf("ClaimDueGoal after follow-up: ok=%v err=%v", ok, err)
+	}
+	if rec2.ReportEvidence != "" {
+		t.Fatalf("ReportEvidence was not dropped on follow-up: %q", rec2.ReportEvidence)
+	}
+	now = now.Add(time.Minute)
+	if applied, err := s2.CommitReport(rec2.ID, rec2.Revision, "Short draft", "same-evidence"); err != nil || !applied {
+		t.Fatalf("CommitReport follow-up: applied=%v err=%v", applied, err)
+	}
+	afterFU := s2.ListGoals()[0]
+	if afterFU.State != coordStateCompleted || afterFU.Result != "Short draft" || len(afterFU.Messages) != 4 || len(afterFU.History) != 2 {
+		t.Fatalf("after follow-up report = %+v", afterFU)
+	}
+
+	// Once goal also completes on CommitWait.
+	gw, err := s2.CreateGoalWithOptions("Check once wait", "", 0, GoalOptions{Once: true})
+	if err != nil {
+		t.Fatalf("CreateGoalWithOptions wait: %v", err)
+	}
+	recW, ok, err := s2.ClaimDueGoal()
+	if err != nil || !ok || recW.ID != gw.ID {
+		t.Fatalf("ClaimDueGoal wait: rec=%+v ok=%v err=%v", recW, ok, err)
+	}
+	if applied, err := s2.CommitWait(recW.ID, recW.Revision); err != nil || !applied {
+		t.Fatalf("CommitWait once: applied=%v err=%v", applied, err)
+	}
+	for _, item := range s2.ListGoals() {
+		if item.ID == gw.ID && (item.State != coordStateCompleted || item.Next != "") {
+			t.Fatalf("once goal after CommitWait = %+v, want completed with empty next", item)
+		}
+	}
+
+	// Message bounding always preserves original goal first.
+	for i := 0; i < coordMaxMessages+15; i++ {
+		now = now.Add(time.Second)
+		if _, _, err := s2.AddGoalMessage(g.ID, "follow-up "+time.Duration(i).String()); err != nil {
+			t.Fatalf("AddGoalMessage %d: %v", i, err)
+		}
+	}
+	for _, item := range s2.ListGoals() {
+		if item.ID == g.ID {
+			if len(item.Messages) != coordMaxMessages {
+				t.Fatalf("bounded messages len = %d, want %d", len(item.Messages), coordMaxMessages)
+			}
+			if item.Messages[0].Role != "user" || item.Messages[0].Text != "Draft status update" {
+				t.Fatalf("original goal not preserved at messages[0]: %+v", item.Messages[0])
+			}
+		}
+	}
+}
+
+func TestStoreGlobalPauseRevocationPersistenceAndIndividualPause(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 17, 17, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+
+	s, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+
+	gRun, _ := s.CreateGoal("running goal", "", 300, false)
+	gDev, _ := s.CreateGoal("device goal", "", 300, true)
+	gIndPaused, _ := s.CreateGoal("individually paused", "", 300, false)
+	if _, _, err := s.PauseGoal(gIndPaused.ID); err != nil {
+		t.Fatalf("PauseGoal: %v", err)
+	}
+
+	// Claim both active goals; put gDev into waiting with leased PendingJob, keep gRun running.
+	recs := map[string]GoalRecord{}
+	for i := 0; i < 2; i++ {
+		rec, ok, err := s.ClaimDueGoal()
+		if err != nil || !ok {
+			t.Fatalf("ClaimDueGoal %d: ok=%v err=%v", i, ok, err)
+		}
+		recs[rec.ID] = rec
+	}
+	runRec := recs[gRun.ID]
+	devRec := recs[gDev.ID]
+	job, applied, err := s.CommitWaitingJob(devRec.ID, devRec.Revision, ReviewSession{Steps: 1}, "todo.md")
+	if err != nil || !applied {
+		t.Fatalf("CommitWaitingJob: applied=%v err=%v", applied, err)
+	}
+	if leasedID, _, ok := s.LeaseDeviceJob(30 * time.Second); !ok || leasedID != job.ID {
+		t.Fatalf("LeaseDeviceJob = (%q, %v), want %q", leasedID, ok, job.ID)
+	}
+
+	// Global pause revokes running worker and pending device job without mutating individual pause.
+	prof := "Be direct."
+	pauseTrue := true
+	revoked, resumed, err := s.UpdateSettings(&prof, &pauseTrue)
+	if err != nil || resumed {
+		t.Fatalf("UpdateSettings pause: resumed=%v err=%v", resumed, err)
+	}
+	if revoked[gRun.ID] <= runRec.Revision || revoked[gDev.ID] <= devRec.Revision {
+		t.Fatalf("revoked revs = %+v, want > runRev=%d and devRev=%d", revoked, runRec.Revision, devRec.Revision)
+	}
+	if _, ok, err := s.ClaimDueGoal(); err != nil || ok {
+		t.Fatalf("ClaimDueGoal while globally paused: ok=%v err=%v", ok, err)
+	}
+	if _, ok := s.NextWakeTime(); ok {
+		t.Fatal("NextWakeTime should be false while globally paused")
+	}
+	if _, _, ok := s.LeaseDeviceJob(30 * time.Second); ok {
+		t.Fatal("LeaseDeviceJob should be false while globally paused")
+	}
+	if ok, err := s.CommitReport(runRec.ID, runRec.Revision, "late", ""); err != nil || ok {
+		t.Fatalf("stale CommitReport while paused = (%v, %v), want (false, nil)", ok, err)
+	}
+	if ok, err := s.CompleteDeviceJob(job.ID, "late file", ""); err != nil || ok {
+		t.Fatalf("revoked CompleteDeviceJob while paused = (%v, %v), want (false, nil)", ok, err)
+	}
+
+	// Restart while globally paused: pause and profile persist, nothing dispatches.
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	s2, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer s2.Close()
+	if err := s2.Recover(true); err != nil {
+		t.Fatalf("Recover: %v", err)
+	}
+	gotProf, gotPaused := s2.Settings()
+	if gotProf != prof || !gotPaused {
+		t.Fatalf("settings after restart = (%q, %v), want (%q, true)", gotProf, gotPaused, prof)
+	}
+	if _, ok, err := s2.ClaimDueGoal(); err != nil || ok {
+		t.Fatalf("ClaimDueGoal after restart while paused: ok=%v err=%v", ok, err)
+	}
+
+	// Global resume: individual pause survives, and pre-pause revisions/jobs remain permanently revoked.
+	pauseFalse := false
+	_, resumed, err = s2.UpdateSettings(nil, &pauseFalse)
+	if err != nil || !resumed {
+		t.Fatalf("UpdateSettings resume: resumed=%v err=%v", resumed, err)
+	}
+	if ok, err := s2.CommitReport(runRec.ID, runRec.Revision, "late after resume", ""); err != nil || ok {
+		t.Fatalf("stale CommitReport after resume = (%v, %v), want (false, nil)", ok, err)
+	}
+	if ok, err := s2.CompleteDeviceJob(job.ID, "late file after resume", ""); err != nil || ok {
+		t.Fatalf("revoked CompleteDeviceJob after resume = (%v, %v), want (false, nil)", ok, err)
+	}
+
+	byID := map[string]GoalView{}
+	for _, item := range s2.ListGoals() {
+		byID[item.ID] = item
+	}
+	if byID[gIndPaused.ID].State != coordStatePaused {
+		t.Fatalf("individually paused goal changed after global resume: %+v", byID[gIndPaused.ID])
+	}
+	if byID[gRun.ID].State != coordStateReady || byID[gDev.ID].State != coordStateReady {
+		t.Fatalf("revoked goals should be ready after global resume: run=%+v dev=%+v", byID[gRun.ID], byID[gDev.ID])
+	}
+}
+
+func TestStoreCommitRetryWait(t *testing.T) {
+	now := time.Date(2026, 12, 17, 18, 0, 0, 0, time.UTC)
+	s, err := openStore(t.TempDir(), func() time.Time { return now })
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+	defer s.Close()
+
+	gSched, err := s.CreateGoalWithOptions("check tab", "", 120, GoalOptions{Browser: true})
+	if err != nil {
+		t.Fatalf("create sched: %v", err)
+	}
+	gOnce, err := s.CreateGoalWithOptions("check tab once", "", 0, GoalOptions{Once: true, Browser: true})
+	if err != nil {
+		t.Fatalf("create once: %v", err)
+	}
+
+	for i := 0; i < 2; i++ {
+		rec, ok, err := s.ClaimDueGoal()
+		if err != nil || !ok {
+			t.Fatalf("claim %d: ok=%v err=%v", i, ok, err)
+		}
+		if applied, err := s.CommitRetryWait(rec.ID, rec.Revision, "browser unavailable"); err != nil || !applied {
+			t.Fatalf("CommitRetryWait %s: applied=%v err=%v", rec.ID, applied, err)
+		}
+	}
+
+	byID := map[string]GoalView{}
+	for _, item := range s.ListGoals() {
+		byID[item.ID] = item
+	}
+	wantNext := now.Add(120 * time.Second).Format(time.RFC3339)
+	if byID[gSched.ID].State != coordStateWaiting || byID[gSched.ID].Next != wantNext || byID[gSched.ID].Error != "browser unavailable" {
+		t.Fatalf("scheduled retry wait = %+v, want waiting next=%q", byID[gSched.ID], wantNext)
+	}
+	if byID[gOnce.ID].State != coordStateFailed || byID[gOnce.ID].Next != "" || byID[gOnce.ID].Error != "browser unavailable" {
+		t.Fatalf("once retry wait = %+v, want failed", byID[gOnce.ID])
+	}
+}
+
+func TestScheduledReportsKeepLastOwnerInstruction(t *testing.T) {
+	for _, size := range []int{64, 8000} {
+		msgs := []GoalMessage{{Role: "user", Text: "Watch the board"}, {Role: "user", Text: "Only check the design column"}}
+		for i := 0; i < 80; i++ {
+			msgs = coordBoundMessages(append(msgs, GoalMessage{Role: "assistant", Text: strings.Repeat("x", size)}))
+		}
+		goal, _, _ := coordGoalPromptContext(GoalRecord{Messages: msgs})
+		n := 0
+		for _, m := range msgs {
+			n += len(m.Text)
+		}
+		if goal != "Only check the design column" || len(msgs) > 60 || n > 96*1024 || msgs[0].Text != "Watch the board" {
+			t.Errorf("report size %d, active instruction %q, retained %d bytes in %d messages", size, goal, n, len(msgs))
+		}
+	}
+}

@@ -1211,7 +1211,7 @@ func deviceSplitTokens(s string) []string {
 }
 
 var deviceSecretContentRE = regexp.MustCompile(
-	`(?m)(?:-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|-----BEGIN PGP PRIVATE KEY BLOCK-----|\b(?:CONTINUANT_TOKEN|CONTINUANT_DEVICE_TOKEN|CONTINUANT_API_KEY|AWS_SECRET_ACCESS_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|GITHUB_TOKEN|GH_TOKEN|DATABASE_PASSWORD)\s*=\s*\S+|\bAKIA[0-9A-Z]{16}\b|\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\bsk-[A-Za-z0-9_-]{20,}\b)`,
+	`(?m)(?:-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|-----BEGIN PGP PRIVATE KEY BLOCK-----|\b(?:CONTINUANT_TOKEN|CONTINUANT_DEVICE_TOKEN|CONTINUANT_BROWSER_TOKEN|CONTINUANT_API_KEY|AWS_SECRET_ACCESS_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|GITHUB_TOKEN|GH_TOKEN|DATABASE_PASSWORD)\s*=\s*\S+|\bAKIA[0-9A-Z]{16}\b|\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b|\bgithub_pat_[A-Za-z0-9_]{20,}\b|\bxox[baprs]-[A-Za-z0-9-]{10,}\b|\bsk-[A-Za-z0-9_-]{20,}\b)`,
 )
 
 func deviceHasSecretContent(data []byte, activeToken string) bool {

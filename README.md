@@ -1,8 +1,8 @@
 # Continuant
 
-Continuant is a self-hosted personal agent for recurring research and private reports. Describe a goal, choose a review interval and close the browser. The server keeps the schedule and report history. An optional laptop client supplies text from a directory you choose.
+Continuant is a self-hosted personal assistant. Ask a question, follow up in the same conversation or schedule recurring checks. A server keeps working when you close the console. It can inspect public HTTPS pages, request excerpts from paired files and find relevant tabs in a paired Chromium browser.
 
-A review can inspect a public HTTPS page, request another page on the same origin before seeing private files or a previous report, read a paired document or wait for a meaningful change. The [product specification](specs/001-persistent-agent/spec.md) describes the broader design and its acceptance criteria.
+The console supports standing preferences, global and individual pause controls, Markdown downloads and optional notifications while signed in. Dictation depends on browser support and may use a remote speech service.
 
 ## Run a server
 
@@ -21,10 +21,18 @@ Configure an OpenAI-compatible Chat Completions endpoint and a long, random owne
 | `CONTINUANT_MODEL` | Model name accepted by the provider |
 | `CONTINUANT_API_KEY` | Provider key if required |
 | `CONTINUANT_DEVICE_TOKEN` | Optional pairing secret, distinct from the owner token, at least 24 printable ASCII bytes without spaces |
+| `CONTINUANT_BROWSER_TOKEN` | Optional browser pairing secret with the same length requirements, distinct from all other tokens |
+| `CONTINUANT_THINKING` | Optional `true` or `false` for providers supporting `chat_template_kwargs.enable_thinking` |
 
-Run `./continuant serve`, open [the console](http://127.0.0.1:8080) and sign in with the owner token. Add a responsibility such as “Summarize changes to the supported platforms since the previous report” and supply the project's public release page. Reviews run immediately and then at intervals of one minute to seven days.
+Run `./continuant serve`, open [the console](http://127.0.0.1:8080) and sign in with the owner token. Choose **Ask once** for a single answer. Choose **Scheduled** to check a page immediately and then every minute to seven days. For example, supply a project’s public release page and ask “Which supported platforms changed since the last report?”
 
-Keep the server running for background reviews. A failed review stays stopped until you choose **Run now**. The server retains up to 50 reports per responsibility within a 96 KiB history budget. Identical evidence and unchanged reports are suppressed. Use a dedicated private directory on persistent storage with `-data`. Protect the state file and its backups as personal data. For remote access, place the loopback listener behind an HTTPS reverse proxy.
+A follow-up supersedes work in progress. **Pause all** suspends dispatch across restarts. An unavailable model returning HTTP 503 triggers a retry after one minute. Scheduled browser checks retry at their next interval if the browser is offline. For a failed request, correct the problem and choose **Run now**.
+
+## Data and access
+
+Use a dedicated persistent directory with `-data` and protect it and its backups. The server retains up to 60 messages and 50 reports per conversation, each collection limited to 96 KiB. The model receives your request, standing preferences, recent context and excerpts from enabled sources. Use public URLs without credentials. Reviews can follow same-origin links before receiving private context or previous results.
+
+For remote access, use an SSH tunnel or an HTTPS reverse proxy in front of the loopback listener. Keep the model endpoint reachable from the server for unattended checks.
 
 ## Run in a container
 
@@ -34,7 +42,8 @@ With the server variables exported, build the image and attach a persistent volu
 podman build -f Containerfile -t localhost/continuant .
 podman run --rm -p 127.0.0.1:8080:8080 -v continuant-data:/state \
   -e CONTINUANT_TOKEN -e CONTINUANT_DEVICE_TOKEN -e CONTINUANT_MODEL \
-  -e CONTINUANT_BASE_URL -e CONTINUANT_API_KEY localhost/continuant
+  -e CONTINUANT_BASE_URL -e CONTINUANT_API_KEY -e CONTINUANT_THINKING \
+  -e CONTINUANT_BROWSER_TOKEN localhost/continuant
 ```
 
 ## Pair a laptop
@@ -46,6 +55,10 @@ Set the same device token on both processes. The laptop needs only the device to
 ```
 
 Enable device access on the specific responsibility that needs these documents. The client polls outbound. A pending read can wait while the laptop is offline. The assistant can list eligible files and request up to 8 KiB of text per read from Markdown and plain text files. Treat the entire selected directory as accessible to the server and the configured model provider. Keep secrets and unrelated files elsewhere.
+
+## Pair a browser
+
+Follow the [Chromium setup guide](extension/README.md) to pair one browser profile and grant specific sites. Select **Allow permitted browser tabs** for a request and mention the title or topic of a tab. Keep the profile open while the review runs. A separate site permission allows a one-time question to open a supplied URL in a background tab.
 
 ## Contribute
 

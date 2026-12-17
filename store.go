@@ -18,18 +18,23 @@ import (
 )
 
 const (
-	coordStateReady   = "ready"
-	coordStateRunning = "running"
-	coordStateWaiting = "waiting"
-	coordStatePaused  = "paused"
-	coordStateFailed  = "failed"
+	coordStateReady     = "ready"
+	coordStateRunning   = "running"
+	coordStateWaiting   = "waiting"
+	coordStatePaused    = "paused"
+	coordStateFailed    = "failed"
+	coordStateCompleted = "completed"
 
-	coordMaxGoals               = 100
-	coordMaxHistoryEntries      = 50
-	coordMaxHistoryBytesPerGoal = 96 * 1024
-	coordMaxStateFileBytes      = 128 * 1024 * 1024
-	coordMaxResultBytes         = 16 * 1024
-	coordMaxErrorBytes          = 1024
+	coordMaxGoals                = 100
+	coordMaxHistoryEntries       = 50
+	coordMaxHistoryBytesPerGoal  = 96 * 1024
+	coordMaxMessages             = 60
+	coordMaxMessagesBytesPerGoal = 96 * 1024
+	coordMaxProfileBytes         = 4096
+	coordMaxMessageBytes         = 4096
+	coordMaxStateFileBytes       = 128 * 1024 * 1024
+	coordMaxResultBytes          = 16 * 1024
+	coordMaxErrorBytes           = 1024
 )
 
 var (
@@ -45,12 +50,28 @@ type HistoryEntry struct {
 	Text string `json:"text"`
 }
 
+type GoalMessage struct {
+	Role string `json:"role"`
+	Text string `json:"text"`
+	Time string `json:"time"`
+}
+
+type GoalOptions struct {
+	Once     bool
+	Device   bool
+	Browser  bool
+	OpenPage bool
+}
+
 type GoalView struct {
 	ID       string         `json:"id"`
 	Goal     string         `json:"goal"`
 	URL      string         `json:"url"`
 	Interval int            `json:"interval"`
 	Device   bool           `json:"device"`
+	Once     bool           `json:"once"`
+	Browser  bool           `json:"browser"`
+	OpenPage bool           `json:"open_page,omitempty"`
 	State    string         `json:"state"`
 	Updated  string         `json:"updated"`
 	Pending  string         `json:"pending,omitempty"`
@@ -58,14 +79,17 @@ type GoalView struct {
 	Result   string         `json:"result"`
 	Error    string         `json:"error"`
 	History  []HistoryEntry `json:"history"`
+	Messages []GoalMessage  `json:"messages"`
 }
 
 type ReviewSession struct {
-	Completed      []Decision `json:"completed,omitempty"`
-	Steps          int        `json:"steps"`
-	Evidence       string     `json:"evidence"`
-	InitialFetched bool       `json:"initial_fetched"`
-	LocalEvidence  bool       `json:"local_evidence,omitempty"`
+	Completed       []Decision `json:"completed,omitempty"`
+	Steps           int        `json:"steps"`
+	Evidence        string     `json:"evidence"`
+	InitialFetched  bool       `json:"initial_fetched"`
+	BrowserFetched  bool       `json:"browser_fetched,omitempty"`
+	LocalEvidence   bool       `json:"local_evidence,omitempty"`
+	PrivateEvidence bool       `json:"private_evidence,omitempty"`
 }
 
 type PendingJob struct {
@@ -82,6 +106,9 @@ type GoalRecord struct {
 	URL            string         `json:"url"`
 	Interval       int            `json:"interval"`
 	Device         bool           `json:"device"`
+	Once           bool           `json:"once,omitempty"`
+	Browser        bool           `json:"browser,omitempty"`
+	OpenPage       bool           `json:"open_page,omitempty"`
 	State          string         `json:"state"`
 	CreatedAt      time.Time      `json:"created_at"`
 	UpdatedAt      time.Time      `json:"updated_at"`
@@ -89,6 +116,7 @@ type GoalRecord struct {
 	Result         string         `json:"result"`
 	Error          string         `json:"error"`
 	History        []HistoryEntry `json:"history"`
+	Messages       []GoalMessage  `json:"messages,omitempty"`
 	Revision       int64          `json:"revision"`
 	Session        *ReviewSession `json:"session,omitempty"`
 	PendingJob     *PendingJob    `json:"pending_job,omitempty"`
@@ -96,6 +124,8 @@ type GoalRecord struct {
 
 type persistedState struct {
 	Version int           `json:"version"`
+	Profile string        `json:"profile,omitempty"`
+	Paused  bool          `json:"paused,omitempty"`
 	Goals   []*GoalRecord `json:"goals"`
 }
 
@@ -106,6 +136,8 @@ type Store struct {
 	lockFile      *os.File
 	now           func() time.Time
 	maxStateBytes int
+	profile       string
+	paused        bool
 	goals         map[string]*GoalRecord
 	dispatchedAt  map[string]time.Time // jobID -> last dispatch time (in-memory only)
 }
@@ -244,8 +276,18 @@ func (s *Store) loadLocked() error {
 		if g.History == nil {
 			g.History = []HistoryEntry{}
 		}
+		if g.Once {
+			g.Interval = 0
+		}
+		if len(g.Messages) == 0 {
+			g.Messages = coordDefaultMessages(g)
+		} else {
+			g.Messages = coordBoundMessages(g.Messages)
+		}
 		loaded[g.ID] = g
 	}
+	s.profile = ps.Profile
+	s.paused = ps.Paused
 	s.goals = loaded
 	return nil
 }
@@ -275,6 +317,8 @@ func (s *Store) saveLocked() error {
 
 	payload, err := json.Marshal(persistedState{
 		Version: 1,
+		Profile: s.profile,
+		Paused:  s.paused,
 		Goals:   goals,
 	})
 	if err != nil {
@@ -340,15 +384,19 @@ func (s *Store) Recover(hasDevice bool) error {
 			g.NextRun = now
 			g.UpdatedAt = now
 			g.PendingJob = nil
+			if s.paused {
+				g.Session = nil
+			}
 			changed = true
 		case coordStateWaiting:
 			if g.PendingJob != nil {
-				if g.PendingJob.ID == "" || g.PendingJob.Revision != g.Revision {
+				if s.paused || g.PendingJob.ID == "" || g.PendingJob.Revision != g.Revision {
 					g.Revision++
 					g.State = coordStateReady
 					g.NextRun = now
 					g.UpdatedAt = now
 					g.PendingJob = nil
+					g.Session = nil
 					changed = true
 				} else if !g.Device {
 					g.Revision++
@@ -367,15 +415,30 @@ func (s *Store) Recover(hasDevice bool) error {
 					g.Session = nil
 					changed = true
 				}
+			} else if g.Once && g.NextRun.IsZero() {
+				g.Revision++
+				if g.Result != "" {
+					g.State = coordStateCompleted
+					g.NextRun = time.Time{}
+				} else {
+					g.State = coordStateReady
+					g.NextRun = now
+				}
+				g.UpdatedAt = now
+				changed = true
 			} else if g.NextRun.IsZero() || !g.NextRun.After(now) {
 				g.State = coordStateReady
 				g.NextRun = now
 				g.UpdatedAt = now
 				changed = true
 			}
-		case coordStateReady, coordStatePaused, coordStateFailed:
+		case coordStateReady, coordStatePaused, coordStateFailed, coordStateCompleted:
 			if g.PendingJob != nil {
 				g.PendingJob = nil
+				changed = true
+			}
+			if g.State == coordStateCompleted && !g.NextRun.IsZero() {
+				g.NextRun = time.Time{}
 				changed = true
 			}
 		default:
@@ -384,6 +447,7 @@ func (s *Store) Recover(hasDevice bool) error {
 			g.NextRun = now
 			g.UpdatedAt = now
 			g.PendingJob = nil
+			g.Session = nil
 			changed = true
 		}
 	}
@@ -416,7 +480,87 @@ func (s *Store) ListGoals() []GoalView {
 	return out
 }
 
+func (s *Store) Profile() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.profile
+}
+
+func (s *Store) Settings() (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.profile, s.paused
+}
+
+func (s *Store) UpdateSettings(profile *string, paused *bool) (map[string]int64, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	oldProfile := s.profile
+	oldPaused := s.paused
+	resumed := false
+	changed := false
+
+	if profile != nil && *profile != s.profile {
+		s.profile = *profile
+		changed = true
+	}
+
+	var prevGoals map[string]*GoalRecord
+	var revokedRevs map[string]int64
+	var revokedJobIDs []string
+
+	if paused != nil && *paused != s.paused {
+		s.paused = *paused
+		changed = true
+		if *paused {
+			now := s.now().UTC()
+			prevGoals = make(map[string]*GoalRecord)
+			revokedRevs = make(map[string]int64)
+			for id, g := range s.goals {
+				if g.State == coordStateRunning || g.PendingJob != nil {
+					prevGoals[id] = g.clone()
+					if g.PendingJob != nil {
+						revokedJobIDs = append(revokedJobIDs, g.PendingJob.ID)
+					}
+					g.Revision++
+					g.State = coordStateReady
+					g.PendingJob = nil
+					g.Session = nil
+					g.NextRun = now
+					g.UpdatedAt = now
+					revokedRevs[id] = g.Revision
+				}
+			}
+		} else {
+			resumed = true
+		}
+	}
+
+	if !changed {
+		return nil, false, nil
+	}
+
+	if err := s.saveLocked(); err != nil {
+		s.profile = oldProfile
+		s.paused = oldPaused
+		for id, prev := range prevGoals {
+			s.goals[id] = prev
+		}
+		return nil, false, err
+	}
+
+	for _, jobID := range revokedJobIDs {
+		delete(s.dispatchedAt, jobID)
+	}
+	return revokedRevs, resumed, nil
+}
+
 func (s *Store) CreateGoal(goalText, rawURL string, interval int, allowDevice bool) (GoalView, error) {
+	return s.CreateGoalWithOptions(goalText, rawURL, interval, GoalOptions{Device: allowDevice})
+}
+
+func (s *Store) CreateGoalWithOptions(goalText, rawURL string, interval int, opts GoalOptions) (GoalView, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -427,6 +571,9 @@ func (s *Store) CreateGoal(goalText, rawURL string, interval int, allowDevice bo
 	if err != nil {
 		return GoalView{}, fmt.Errorf("generate goal id: %w", err)
 	}
+	if opts.Once {
+		interval = 0
+	}
 
 	now := s.now().UTC()
 	rec := &GoalRecord{
@@ -434,13 +581,21 @@ func (s *Store) CreateGoal(goalText, rawURL string, interval int, allowDevice bo
 		Goal:      goalText,
 		URL:       rawURL,
 		Interval:  interval,
-		Device:    allowDevice,
+		Device:    opts.Device,
+		Once:      opts.Once,
+		Browser:   opts.Browser,
+		OpenPage:  opts.OpenPage,
 		State:     coordStateReady,
 		CreatedAt: now,
 		UpdatedAt: now,
 		NextRun:   now,
 		History:   []HistoryEntry{},
-		Revision:  1,
+		Messages: []GoalMessage{{
+			Role: "user",
+			Text: goalText,
+			Time: now.Format(time.RFC3339),
+		}},
+		Revision: 1,
 	}
 	s.goals[id] = rec
 	if err := s.saveLocked(); err != nil {
@@ -448,6 +603,46 @@ func (s *Store) CreateGoal(goalText, rawURL string, interval int, allowDevice bo
 		return GoalView{}, err
 	}
 	return rec.view(), nil
+}
+
+func (s *Store) AddGoalMessage(id, text string) (GoalView, int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	g, ok := s.goals[id]
+	if !ok {
+		return GoalView{}, 0, errGoalNotFound
+	}
+	prev := g.clone()
+	oldJobID := ""
+	if g.PendingJob != nil {
+		oldJobID = g.PendingJob.ID
+	}
+
+	now := s.now().UTC()
+	g.Messages = append(g.Messages, GoalMessage{
+		Role: "user",
+		Text: text,
+		Time: now.Format(time.RFC3339),
+	})
+	g.Messages = coordBoundMessages(g.Messages)
+	g.ReportEvidence = ""
+	g.Revision++
+	g.State = coordStateReady
+	g.Error = ""
+	g.PendingJob = nil
+	g.Session = nil
+	g.NextRun = now
+	g.UpdatedAt = now
+
+	if err := s.saveLocked(); err != nil {
+		s.goals[id] = prev
+		return GoalView{}, 0, err
+	}
+	if oldJobID != "" {
+		delete(s.dispatchedAt, oldJobID)
+	}
+	return g.view(), g.Revision, nil
 }
 
 func (s *Store) PauseGoal(id string) (GoalView, int64, error) {
@@ -501,7 +696,7 @@ func (s *Store) ResumeGoal(id string) (GoalView, error) {
 	g.PendingJob = nil
 	g.Session = nil
 	g.UpdatedAt = now
-	if wasFailed || g.NextRun.IsZero() || !g.NextRun.After(now) {
+	if g.Once || wasFailed || g.NextRun.IsZero() || !g.NextRun.After(now) {
 		g.State = coordStateReady
 		g.NextRun = now
 	} else {
@@ -585,6 +780,10 @@ func (s *Store) ClaimDueGoal() (GoalRecord, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.paused {
+		return GoalRecord{}, false, nil
+	}
+
 	now := s.now().UTC()
 	var chosen *GoalRecord
 	for _, g := range s.goals {
@@ -619,6 +818,10 @@ func (s *Store) ClaimDueGoal() (GoalRecord, bool, error) {
 func (s *Store) NextWakeTime() (time.Time, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if s.paused {
+		return time.Time{}, false
+	}
 
 	var earliest time.Time
 	found := false
@@ -656,6 +859,9 @@ func (s *Store) CommitReport(id string, rev int64, reportText, evidence string) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.paused {
+		return false, nil
+	}
 	g, ok := s.goals[id]
 	if !ok || g.Revision != rev || g.State != coordStateRunning {
 		return false, nil
@@ -663,14 +869,18 @@ func (s *Store) CommitReport(id string, rev int64, reportText, evidence string) 
 
 	prev := g.clone()
 	now := s.now().UTC()
+	ts := now.Format(time.RFC3339)
 	clean := coordTruncateUTF8(strings.TrimSpace(reportText), coordMaxResultBytes)
-	duplicate := g.Result != "" && coordNormalizeReport(clean) == coordNormalizeReport(g.Result)
+	unansweredUser := len(g.Messages) > 0 && g.Messages[len(g.Messages)-1].Role == "user"
+	duplicate := !unansweredUser && g.Result != "" && coordNormalizeReport(clean) == coordNormalizeReport(g.Result)
 
 	// A model can paraphrase the same observation on every review.
 	var digest string
 	if evidence != "" {
 		digest = fmt.Sprintf("%x", sha256.Sum256([]byte(evidence)))
-		duplicate = duplicate || digest == g.ReportEvidence
+		if !unansweredUser {
+			duplicate = duplicate || digest == g.ReportEvidence
+		}
 	}
 	if digest != "" || !duplicate {
 		g.ReportEvidence = digest
@@ -678,15 +888,26 @@ func (s *Store) CommitReport(id string, rev int64, reportText, evidence string) 
 	if !duplicate {
 		g.Result = clean
 		g.History = append(g.History, HistoryEntry{
-			Time: now.Format(time.RFC3339),
+			Time: ts,
 			Text: clean,
 		})
 		g.History = coordBoundHistory(g.History)
+		g.Messages = append(g.Messages, GoalMessage{
+			Role: "assistant",
+			Text: clean,
+			Time: ts,
+		})
+		g.Messages = coordBoundMessages(g.Messages)
 	}
-	g.State = coordStateWaiting
+	if g.Once {
+		g.State = coordStateCompleted
+		g.NextRun = time.Time{}
+	} else {
+		g.State = coordStateWaiting
+		g.NextRun = now.Add(time.Duration(g.Interval) * time.Second)
+	}
 	g.Error = ""
 	g.UpdatedAt = now
-	g.NextRun = now.Add(time.Duration(g.Interval) * time.Second)
 	g.Session = nil
 	g.PendingJob = nil
 
@@ -700,6 +921,9 @@ func (s *Store) CommitWait(id string, rev int64) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.paused {
+		return false, nil
+	}
 	g, ok := s.goals[id]
 	if !ok || g.Revision != rev || g.State != coordStateRunning {
 		return false, nil
@@ -707,12 +931,56 @@ func (s *Store) CommitWait(id string, rev int64) (bool, error) {
 
 	prev := g.clone()
 	now := s.now().UTC()
-	g.State = coordStateWaiting
+	if g.Once {
+		g.State = coordStateCompleted
+		g.NextRun = time.Time{}
+	} else {
+		g.State = coordStateWaiting
+		g.NextRun = now.Add(time.Duration(g.Interval) * time.Second)
+	}
 	g.Error = ""
 	g.UpdatedAt = now
-	g.NextRun = now.Add(time.Duration(g.Interval) * time.Second)
 	g.Session = nil
 	g.PendingJob = nil
+
+	if err := s.finishLocked(prev); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (s *Store) CommitRetryWait(id string, rev int64, errMsg string) (bool, error) {
+	return s.commitRetryAfter(id, rev, errMsg, 0)
+}
+
+func (s *Store) commitRetryAfter(id string, rev int64, errMsg string, delay time.Duration) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.paused {
+		return false, nil
+	}
+	g, ok := s.goals[id]
+	if !ok || g.Revision != rev || g.State != coordStateRunning {
+		return false, nil
+	}
+
+	prev := g.clone()
+	now := s.now().UTC()
+	g.Error = coordTruncateUTF8(strings.TrimSpace(errMsg), coordMaxErrorBytes)
+	g.UpdatedAt = now
+	g.Session = nil
+	g.PendingJob = nil
+	if delay == 0 && !g.Once {
+		delay = time.Duration(g.Interval) * time.Second
+	}
+	if delay <= 0 {
+		g.State = coordStateFailed
+		g.NextRun = time.Time{}
+	} else {
+		g.State = coordStateWaiting
+		g.NextRun = now.Add(delay)
+	}
 
 	if err := s.finishLocked(prev); err != nil {
 		return false, err
@@ -724,6 +992,9 @@ func (s *Store) CommitWaitingJob(id string, rev int64, session ReviewSession, re
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.paused {
+		return PendingJob{}, false, nil
+	}
 	g, ok := s.goals[id]
 	if !ok || g.Revision != rev || g.State != coordStateRunning {
 		return PendingJob{}, false, nil
@@ -764,6 +1035,9 @@ func (s *Store) CommitFailure(id string, rev int64, errMsg string) (bool, error)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.paused {
+		return false, nil
+	}
 	g, ok := s.goals[id]
 	if !ok || g.Revision != rev || g.State != coordStateRunning {
 		return false, nil
@@ -786,6 +1060,10 @@ func (s *Store) CommitFailure(id string, rev int64, errMsg string) (bool, error)
 func (s *Store) LeaseDeviceJob(lease time.Duration) (string, string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if s.paused {
+		return "", "", false
+	}
 
 	now := s.now().UTC()
 	var chosen *PendingJob
@@ -823,6 +1101,10 @@ func (s *Store) LeaseDeviceJob(lease time.Duration) (string, string, bool) {
 func (s *Store) CompleteDeviceJob(jobID, text, errText string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if s.paused {
+		return false, nil
+	}
 
 	var target *GoalRecord
 	for _, g := range s.goals {
@@ -876,6 +1158,11 @@ func (s *Store) CompleteDeviceJob(jobID, text, errText string) (bool, error) {
 func (g *GoalRecord) view() GoalView {
 	hist := make([]HistoryEntry, len(g.History))
 	copy(hist, g.History)
+	msgs := make([]GoalMessage, len(g.Messages))
+	copy(msgs, g.Messages)
+	if len(msgs) == 0 && g.Goal != "" {
+		msgs = coordDefaultMessages(g)
+	}
 	var pending, next string
 	if g.State == coordStateWaiting {
 		if g.PendingJob != nil {
@@ -890,6 +1177,9 @@ func (g *GoalRecord) view() GoalView {
 		URL:      g.URL,
 		Interval: g.Interval,
 		Device:   g.Device,
+		Once:     g.Once,
+		Browser:  g.Browser,
+		OpenPage: g.OpenPage,
 		State:    g.State,
 		Updated:  g.UpdatedAt.UTC().Format(time.RFC3339),
 		Pending:  pending,
@@ -897,6 +1187,7 @@ func (g *GoalRecord) view() GoalView {
 		Result:   g.Result,
 		Error:    g.Error,
 		History:  hist,
+		Messages: msgs,
 	}
 }
 
@@ -904,6 +1195,8 @@ func (g *GoalRecord) clone() *GoalRecord {
 	cp := *g
 	cp.History = make([]HistoryEntry, len(g.History))
 	copy(cp.History, g.History)
+	cp.Messages = make([]GoalMessage, len(g.Messages))
+	copy(cp.Messages, g.Messages)
 	if g.Session != nil {
 		sc := *g.Session
 		sc.Completed = append([]Decision(nil), sc.Completed...)
@@ -953,6 +1246,66 @@ func coordBoundHistory(hist []HistoryEntry) []HistoryEntry {
 		return out
 	}
 	return hist
+}
+
+func coordDefaultMessages(g *GoalRecord) []GoalMessage {
+	msgs := make([]GoalMessage, 0, 1+len(g.History))
+	if g.Goal != "" {
+		ts := g.CreatedAt.UTC().Format(time.RFC3339)
+		if g.CreatedAt.IsZero() {
+			ts = g.UpdatedAt.UTC().Format(time.RFC3339)
+		}
+		msgs = append(msgs, GoalMessage{
+			Role: "user",
+			Text: g.Goal,
+			Time: ts,
+		})
+	}
+	if len(g.History) > 0 {
+		for _, h := range g.History {
+			msgs = append(msgs, GoalMessage{
+				Role: "assistant",
+				Text: h.Text,
+				Time: h.Time,
+			})
+		}
+	} else if g.Result != "" {
+		msgs = append(msgs, GoalMessage{
+			Role: "assistant",
+			Text: g.Result,
+			Time: g.UpdatedAt.UTC().Format(time.RFC3339),
+		})
+	}
+	return coordBoundMessages(msgs)
+}
+
+func coordBoundMessages(msgs []GoalMessage) []GoalMessage {
+	if len(msgs) == 0 {
+		return []GoalMessage{}
+	}
+	// Preserve the assignment and its latest correction even across long runs of automatic reports.
+	latest, total := 0, 0
+	for i, m := range msgs {
+		total += len(m.Text)
+		if m.Role == "user" {
+			latest = i
+		}
+	}
+	start := 1
+	count := len(msgs)
+	for start < len(msgs) && (count > coordMaxMessages || total > coordMaxMessagesBytesPerGoal) {
+		if start != latest {
+			total -= len(msgs[start].Text)
+			count--
+		}
+		start++
+	}
+	out := make([]GoalMessage, 0, count)
+	out = append(out, msgs[0])
+	if latest > 0 && latest < start {
+		out = append(out, msgs[latest])
+	}
+	return append(out, msgs[start:]...)
 }
 
 func coordPrepareDataDir(absDir string) error {

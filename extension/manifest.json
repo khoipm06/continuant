@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Continuant Browser Bridge",
+  "version": "1.0.0",
+  "description": "Find permitted tabs and open requested HTTPS pages in the background for Continuant.",
+  "incognito": "not_allowed",
+  "permissions": [
+    "alarms",
+    "scripting",
+    "storage",
+    "tabs"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_title": "Continuant Browser Bridge Settings"
+  }
+}

@@ -9,41 +9,102 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f5c6e'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23f5f4f0' stroke-width='2.6'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23f5f4f0'/%3E%3C/svg%3E">
   <style>
     :root {
-      --bg: #f5f4f0; --surface: #ffffff; --subtle: #faf9f6;
-      --border: #e3e0d8; --border-strong: #cbc6ba;
-      --ink: #18181b; --muted: #57534e; --faint: #6b6560;
-      --accent: #0f5c6e; --accent-hover: #0b4755; --accent-soft: #e6f2f4; --accent-ink: #0a424f; --on-accent: #ffffff;
-      --danger: #b42318; --danger-hover: #912018; --danger-soft: #fef3f2; --danger-border: #fecdca; --on-danger: #ffffff;
-      --warn-soft: #fffaeb; --warn-border: #f5d08a; --warn-ink: #93370d; --warn-dot: #d97706;
-      --ready-soft: #eef4ff; --ready-ink: #1d4ed8; --ready-dot: #2563eb;
-      --run-soft: #e6f4f1; --run-ink: #0f5c6e; --run-dot: #0d9488;
-      --pause-soft: #f1f0ec; --pause-ink: #57534e; --pause-dot: #78716c;
+      --bg: #f5f4f0;
+      --surface: #ffffff;
+      --subtle: #faf9f6;
+      --surface-tint: #f2f5f6;
+      --border: #e3e0d8;
+      --border-strong: #cbc6ba;
+      --ink: #18181b;
+      --muted: #57534e;
+      --faint: #6b6560;
+      --accent: #0f5c6e;
+      --accent-hover: #0b4755;
+      --accent-soft: #e6f2f4;
+      --accent-ink: #0a424f;
+      --on-accent: #ffffff;
+      --danger: #b42318;
+      --danger-hover: #912018;
+      --danger-soft: #fef3f2;
+      --danger-border: #fecdca;
+      --on-danger: #ffffff;
+      --warn-soft: #fffaeb;
+      --warn-border: #f5d08a;
+      --warn-ink: #93370d;
+      --warn-dot: #d97706;
+      --ready-soft: #eef4ff;
+      --ready-ink: #1d4ed8;
+      --ready-dot: #2563eb;
+      --run-soft: #e6f4f1;
+      --run-ink: #0f5c6e;
+      --run-dot: #0d9488;
+      --done-soft: #ecfdf3;
+      --done-ink: #067647;
+      --done-dot: #12b76a;
+      --pause-soft: #f1f0ec;
+      --pause-ink: #57534e;
+      --pause-dot: #78716c;
       --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.05);
       --shadow-md: 0 10px 28px rgba(24, 24, 27, 0.08);
+      --shadow-lg: 0 20px 48px rgba(24, 24, 27, 0.18);
+      --backdrop: rgba(24, 24, 27, 0.45);
       --sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
+
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #111214; --surface: #181a1e; --subtle: #1e2126;
-        --border: #2a2e35; --border-strong: #3c424d;
-        --ink: #f2f2ef; --muted: #a6a9b2; --faint: #9197a3;
-        --accent: #38a3b8; --accent-hover: #4db7cc; --accent-soft: rgba(56, 163, 184, 0.14); --accent-ink: #7fd6e6; --on-accent: #07181c;
-        --danger: #f0645a; --danger-hover: #f57e75; --danger-soft: rgba(240, 100, 90, 0.13); --danger-border: rgba(240, 100, 90, 0.35); --on-danger: #1d0605;
-        --warn-soft: rgba(245, 158, 11, 0.14); --warn-border: rgba(245, 158, 11, 0.35); --warn-ink: #fbbf24; --warn-dot: #f59e0b;
-        --ready-soft: rgba(96, 165, 250, 0.14); --ready-ink: #93c5fd; --ready-dot: #60a5fa;
-        --run-soft: rgba(45, 212, 191, 0.14); --run-ink: #5eead4; --run-dot: #2dd4bf;
-        --pause-soft: rgba(161, 161, 170, 0.14); --pause-ink: #b5b8c0; --pause-dot: #8c909c;
+        --bg: #111214;
+        --surface: #181a1e;
+        --subtle: #1e2126;
+        --surface-tint: #192428;
+        --border: #2a2e35;
+        --border-strong: #3c424d;
+        --ink: #f2f2ef;
+        --muted: #a6a9b2;
+        --faint: #9197a3;
+        --accent: #38a3b8;
+        --accent-hover: #4db7cc;
+        --accent-soft: rgba(56, 163, 184, 0.14);
+        --accent-ink: #7fd6e6;
+        --on-accent: #07181c;
+        --danger: #f0645a;
+        --danger-hover: #f57e75;
+        --danger-soft: rgba(240, 100, 90, 0.13);
+        --danger-border: rgba(240, 100, 90, 0.35);
+        --on-danger: #1d0605;
+        --warn-soft: rgba(245, 158, 11, 0.14);
+        --warn-border: rgba(245, 158, 11, 0.35);
+        --warn-ink: #fbbf24;
+        --warn-dot: #f59e0b;
+        --ready-soft: rgba(96, 165, 250, 0.14);
+        --ready-ink: #93c5fd;
+        --ready-dot: #60a5fa;
+        --run-soft: rgba(45, 212, 191, 0.14);
+        --run-ink: #5eead4;
+        --run-dot: #2dd4bf;
+        --done-soft: rgba(18, 183, 106, 0.15);
+        --done-ink: #6ce9a6;
+        --done-dot: #32d583;
+        --pause-soft: rgba(161, 161, 170, 0.14);
+        --pause-ink: #b5b8c0;
+        --pause-dot: #8c909c;
         --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
         --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.38);
+        --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.55);
+        --backdrop: rgba(0, 0, 0, 0.65);
       }
     }
 
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
     html, body {
-      margin: 0; min-height: 100%; background: var(--bg); color: var(--ink);
-      font: 15px/1.5 var(--sans); -webkit-font-smoothing: antialiased;
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.5 var(--sans);
+      -webkit-font-smoothing: antialiased;
     }
     a { color: var(--accent); text-underline-offset: 2px; }
     a:hover { color: var(--accent-hover); }
@@ -61,18 +122,29 @@
     }
 
     /* Header */
-    .topbar { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--border); }
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+    }
     .topbar-inner {
-      max-width: 1180px; margin: 0 auto; padding: 12px 20px;
+      max-width: 1220px; margin: 0 auto; padding: 11px 20px;
       display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
     }
     .brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
     .brand-mark { width: 24px; height: 24px; flex: none; color: var(--accent); }
     .brand-name { font-weight: 650; font-size: 1rem; letter-spacing: -0.015em; }
-    .brand-tag { font-size: 0.78rem; color: var(--faint); padding-left: 10px; border-left: 1px solid var(--border); }
+    .brand-tag {
+      font-size: 0.78rem; color: var(--faint);
+      padding-left: 10px; border-left: 1px solid var(--border);
+    }
+    .model-pill {
+      font: 500 0.74rem/1.2 var(--mono); color: var(--muted);
+      padding: 3px 8px; border-radius: 999px; background: var(--subtle);
+      border: 1px solid var(--border); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
     .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .sync-pill {
-      font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums;
+      font-size: 0.78rem; color: var(--muted); font-variant-numeric: tabular-nums;
       padding: 4px 10px; border-radius: 999px; background: var(--subtle); border: 1px solid var(--border);
     }
 
@@ -87,9 +159,23 @@
     .auth-lead { margin: 0 0 20px; color: var(--muted); font-size: 0.92rem; }
 
     /* Console layout */
-    .console-shell { max-width: 1180px; margin: 0 auto; padding: 24px 20px 56px; }
-    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
-    .section-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .console-shell { max-width: 1220px; margin: 0 auto; padding: 22px 20px 56px; }
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 384px;
+      grid-template-rows: auto 1fr;
+      grid-template-areas:
+        "main composer"
+        "main profile";
+      gap: 20px 24px;
+      align-items: start;
+    }
+    .panel-main { grid-area: main; min-width: 0; }
+    .panel-composer { grid-area: composer; min-width: 0; }
+    .panel-profile { grid-area: profile; min-width: 0; }
+
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+    .section-head-left { display: flex; align-items: center; gap: 10px; }
     .section-head h1 { margin: 0; font-size: 1.3rem; font-weight: 650; letter-spacing: -0.02em; }
     .count-pill {
       font-size: 0.78rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted);
@@ -113,25 +199,60 @@
     }
     .banner--error { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
     .banner--info { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
+    .banner--warn {
+      background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn-ink);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .banner-text { flex: 1; min-width: 200px; }
+    .banner-title { font-weight: 650; margin-right: 6px; }
 
-    /* Composer & forms */
-    .panel-side { position: sticky; top: 72px; }
-    .composer-card {
+    /* Side cards (Composer & Profile) */
+    .side-card {
       background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
       padding: 20px; box-shadow: var(--shadow-sm);
     }
-    .composer-card h2 { margin: 0 0 4px; font-size: 1.02rem; font-weight: 650; letter-spacing: -0.01em; }
-    .composer-lead { margin: 0 0 16px; font-size: 0.84rem; color: var(--muted); }
+    .side-card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px;
+    }
+    .side-card h2 { margin: 0; font-size: 1.02rem; font-weight: 650; letter-spacing: -0.01em; }
+    .side-lead { margin: 0 0 14px; font-size: 0.84rem; color: var(--muted); }
+
+    /* Mode segmented control */
+    .mode-switch {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      padding: 4px; border-radius: 10px; background: var(--subtle); border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .mode-btn {
+      appearance: none; border: 1px solid transparent; border-radius: 7px;
+      background: transparent; color: var(--muted); padding: 7px 10px;
+      font: 550 0.84rem/1.2 var(--sans); cursor: pointer;
+      transition: background 0.12s, color 0.12s, border-color 0.12s, box-shadow 0.12s;
+    }
+    .mode-btn:hover { color: var(--ink); }
+    .mode-btn[aria-pressed="true"] {
+      background: var(--surface); color: var(--ink); border-color: var(--border);
+      box-shadow: var(--shadow-sm); font-weight: 650;
+    }
+
+    /* Form controls */
     .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    .field-label-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px;
+    }
     .field label { display: block; font-size: 0.82rem; font-weight: 600; margin-bottom: 5px; }
+    .field-label-row label { margin-bottom: 0; }
     .field-optional { font-weight: 400; color: var(--faint); }
     .input, .textarea, .select {
-      width: 100%; padding: 9px 11px; border: 1px solid var(--border-strong); border-radius: 6px;
-      background: var(--surface); color: var(--ink); font: 0.92rem/1.45 var(--sans); transition: border-color 0.12s;
+      width: 100%; padding: 9px 11px; border: 1px solid var(--border-strong); border-radius: 8px;
+      background: var(--surface); color: var(--ink); font: 0.92rem/1.45 var(--sans);
+      transition: border-color 0.12s;
     }
     .input:hover, .textarea:hover, .select:hover { border-color: var(--faint); }
     .input:focus, .textarea:focus, .select:focus { border-color: var(--accent); }
     .textarea { resize: vertical; min-height: 84px; }
+    .textarea--profile { min-height: 92px; font-size: 0.88rem; }
     .token-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
     .interval-row { display: grid; grid-template-columns: minmax(0, 1fr) 118px; gap: 8px; }
     .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -141,6 +262,15 @@
     }
     .chip:hover { border-color: var(--border-strong); color: var(--ink); }
     .hint { margin: 5px 0 0; font-size: 0.78rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+    .hint--error { color: var(--danger); font-weight: 550; }
+    .hint-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; flex-wrap: wrap; }
+    .hint-row .hint { margin-top: 0; }
+
+    .grants-group { display: grid; gap: 8px; }
+    .grants-heading {
+      font-size: 0.76rem; font-weight: 650; letter-spacing: 0.04em; text-transform: uppercase;
+      color: var(--faint); margin: 0 0 2px;
+    }
     .check-card {
       padding: 10px 12px; border-radius: 8px; background: var(--subtle);
       border: 1px solid var(--border);
@@ -154,51 +284,79 @@
       accent-color: var(--accent); cursor: pointer;
     }
     .check-label { line-height: 1.35; }
-    .check-hint { margin: 5px 0 0 25px; line-height: 1.45; }
+    .check-hint { margin: 4px 0 0 25px; line-height: 1.4; }
+
+    .profile-meta {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin: 6px 0 12px; font-size: 0.78rem; color: var(--faint); font-variant-numeric: tabular-nums;
+    }
+    .profile-status { font-weight: 550; color: var(--muted); }
+    .profile-status--saved { color: var(--done-ink); }
+    .profile-status--dirty { color: var(--warn-ink); }
+    .profile-actions { display: flex; align-items: center; gap: 8px; }
+    .profile-actions .btn-primary { flex: 1; }
 
     /* Buttons */
     .btn {
       appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      min-height: 36px; padding: 7px 13px; border-radius: 6px; border: 1px solid var(--border-strong);
+      min-height: 36px; padding: 7px 13px; border-radius: 7px; border: 1px solid var(--border-strong);
       background: var(--surface); color: var(--ink); font: 550 0.86rem/1.2 var(--sans);
-      cursor: pointer; white-space: nowrap; transition: background 0.12s, border-color 0.12s, color 0.12s, opacity 0.12s;
+      cursor: pointer; white-space: nowrap;
+      transition: background 0.12s, border-color 0.12s, color 0.12s, opacity 0.12s;
     }
     .btn:hover:not(:disabled) { background: var(--subtle); border-color: var(--faint); }
     .btn:disabled { opacity: 0.52; cursor: not-allowed; }
     .btn-sm { min-height: 32px; padding: 5px 10px; font-size: 0.81rem; }
+    .btn-xs { min-height: 28px; padding: 3px 8px; font-size: 0.76rem; }
     .btn-full { width: 100%; }
     .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
     .btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
     .btn-ghost { background: transparent; border-color: var(--border); color: var(--muted); }
     .btn-ghost:hover:not(:disabled) { background: var(--subtle); color: var(--ink); }
+    .btn-warn {
+      background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn-ink); font-weight: 650;
+    }
+    .btn-warn:hover:not(:disabled) { border-color: var(--warn-dot); }
+    .btn-active {
+      background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); font-weight: 600;
+    }
+    .btn-dictating {
+      background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); font-weight: 600;
+    }
     .btn-danger-outline { background: transparent; border-color: var(--danger-border); color: var(--danger); }
     .btn-danger-outline:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger); }
     .btn-danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
     .btn-danger:hover:not(:disabled) { background: var(--danger-hover); border-color: var(--danger-hover); }
+    .icon-sm { width: 14px; height: 14px; flex: none; }
 
-    /* Goals */
-    .goal-list { display: grid; gap: 14px; }
+    /* Goals & conversations */
+    .goal-list { display: grid; gap: 16px; }
     .goal-card {
       background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
       padding: 18px 20px; box-shadow: var(--shadow-sm); display: grid; gap: 14px;
     }
     .goal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
     .goal-title-wrap { min-width: 0; flex: 1; }
-    .goal-title { margin: 0; font-size: 1.02rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+    .goal-title { margin: 0; font-size: 1.03rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
     .meta-row {
-      margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
-      font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums;
+      margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+      font-size: 0.79rem; color: var(--muted); font-variant-numeric: tabular-nums;
+    }
+    .meta-mode {
+      display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px;
+      background: var(--subtle); border: 1px solid var(--border); color: var(--ink);
+      font-size: 0.74rem; font-weight: 600;
     }
     .meta-grant {
       display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px;
-      background: var(--accent-soft); color: var(--accent-ink); font-size: 0.74rem; font-weight: 600;
+      background: var(--accent-soft); color: var(--accent-ink); font-size: 0.73rem; font-weight: 600;
     }
     .meta-next { color: var(--ink); font-weight: 500; }
     .meta-url { font: 0.76rem/1.3 var(--mono); max-width: 100%; overflow-wrap: anywhere; }
 
     .badge {
       flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px;
-      font-size: 0.74rem; font-weight: 650; letter-spacing: 0.03em; text-transform: uppercase;
+      font-size: 0.73rem; font-weight: 650; letter-spacing: 0.03em; text-transform: uppercase;
       background: var(--pause-soft); color: var(--pause-ink);
     }
     .badge-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--pause-dot); flex: none; }
@@ -208,12 +366,15 @@
     .badge--running .badge-dot { background: var(--run-dot); animation: pulse 1.6s ease-in-out infinite; }
     .badge--waiting { background: var(--warn-soft); color: var(--warn-ink); }
     .badge--waiting .badge-dot { background: var(--warn-dot); }
+    .badge--completed { background: var(--done-soft); color: var(--done-ink); }
+    .badge--completed .badge-dot { background: var(--done-dot); }
     .badge--paused { background: var(--pause-soft); color: var(--pause-ink); }
     .badge--paused .badge-dot { background: var(--pause-dot); }
     .badge--failed { background: var(--danger-soft); color: var(--danger); }
     .badge--failed .badge-dot { background: var(--danger); }
     @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
 
+    .card-body { display: grid; gap: 12px; }
     .block-label {
       font-size: 0.72rem; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase;
       color: var(--faint); margin: 0 0 6px;
@@ -234,8 +395,58 @@
       overflow-wrap: anywhere;
     }
     .result-box { padding: 12px 14px; border-radius: 10px; background: var(--subtle); border: 1px solid var(--border); }
-    .plain-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; line-height: 1.55; }
+    .plain-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.91rem; line-height: 1.58; }
     .result-empty { margin: 0; font-size: 0.86rem; color: var(--faint); font-style: italic; }
+
+    /* Conversation thread */
+    .conversation-box { display: grid; gap: 8px; }
+    .conversation-list {
+      list-style: none; margin: 0; padding: 0; display: grid; gap: 8px;
+      max-height: 440px; overflow-y: auto;
+    }
+    .message-item {
+      padding: 10px 13px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--subtle);
+    }
+    .message-item--user {
+      border-left: 3px solid var(--border-strong);
+      background: var(--subtle);
+    }
+    .message-item--assistant {
+      border-left: 3px solid var(--accent);
+      background: var(--surface-tint);
+    }
+    .message-meta {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      margin-bottom: 4px; font-size: 0.75rem;
+    }
+    .message-role { font-weight: 650; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }
+    .message-item--assistant .message-role { color: var(--accent-ink); }
+    .message-time { font: 0.73rem/1.2 var(--mono); color: var(--faint); }
+    .thread-pending {
+      margin: 0; font-size: 0.84rem; color: var(--muted); font-style: italic;
+      padding: 6px 10px; border-radius: 8px; background: var(--subtle); border: 1px dashed var(--border);
+    }
+
+    /* Inline follow-up form */
+    .followup-form {
+      display: grid; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border);
+    }
+    .followup-row {
+      display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end;
+    }
+    .followup-input {
+      width: 100%; padding: 8px 11px; border: 1px solid var(--border-strong); border-radius: 8px;
+      background: var(--surface); color: var(--ink); font: 0.88rem/1.45 var(--sans);
+      resize: vertical; min-height: 42px; max-height: 180px; transition: border-color 0.12s;
+    }
+    .followup-input:hover { border-color: var(--faint); }
+    .followup-input:focus { border-color: var(--accent); }
+    .followup-controls { display: flex; align-items: center; gap: 6px; }
+    .followup-error {
+      margin: 0; padding: 7px 10px; border-radius: 8px; font-size: 0.81rem;
+      background: var(--danger-soft); border: 1px solid var(--danger-border); color: var(--danger);
+    }
 
     .history-box { border-top: 1px solid var(--border); padding-top: 10px; }
     .history-box summary {
@@ -265,18 +476,45 @@
       padding: 36px 24px; text-align: center;
     }
     .empty-card h2 { margin: 0 0 6px; font-size: 1.05rem; font-weight: 600; }
-    .empty-card p { margin: 0 auto 16px; max-width: 44ch; font-size: 0.9rem; color: var(--muted); }
+    .empty-card p { margin: 0 auto 16px; max-width: 46ch; font-size: 0.9rem; color: var(--muted); }
+
+    /* Dictation status & privacy disclosure modal */
+    .dictation-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 12px; border-radius: 8px; margin-bottom: 14px;
+      background: var(--accent-soft); border: 1px solid var(--accent); color: var(--accent-ink);
+      font-size: 0.83rem;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 60;
+      background: var(--backdrop); display: grid; place-items: center; padding: 20px 16px;
+    }
+    .modal-card {
+      width: 100%; max-width: 440px; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 22px 24px; box-shadow: var(--shadow-lg);
+    }
+    .modal-card h2 { margin: 0 0 8px; font-size: 1.08rem; font-weight: 650; letter-spacing: -0.015em; }
+    .modal-card p { margin: 0 0 12px; font-size: 0.89rem; color: var(--muted); line-height: 1.55; }
+    .modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 
     @media (max-width: 939px) {
-      .workspace { grid-template-columns: minmax(0, 1fr); }
-      .panel-side { position: static; order: -1; }
+      .workspace {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto auto auto;
+        grid-template-areas:
+          "composer"
+          "main"
+          "profile";
+      }
     }
     @media (max-width: 560px) {
       .topbar-inner { padding: 10px 14px; }
-      .brand-tag { display: none; }
+      .brand-tag, .model-pill { display: none; }
       .console-shell { padding: 16px 14px 40px; }
-      .auth-card, .composer-card, .goal-card { padding: 16px; }
+      .auth-card, .side-card, .goal-card { padding: 16px; }
       .goal-head { flex-direction: column-reverse; gap: 8px; }
+      .followup-row { grid-template-columns: minmax(0, 1fr); }
+      .followup-controls { justify-content: flex-end; }
       .check-input { width: 18px; height: 18px; }
       .check-hint { margin-left: 0; }
       .btn { min-height: 40px; }
@@ -300,10 +538,13 @@
           <circle cx="12" cy="12" r="1.4" fill="currentColor"/>
         </svg>
         <span class="brand-name">Continuant</span>
-        <span class="brand-tag">Owner console</span>
+        <span class="brand-tag">Personal assistant</span>
+        <span id="model-badge" class="model-pill" hidden></span>
       </div>
       <div class="topbar-actions">
         <span id="sync-status" class="sync-pill">Connecting</span>
+        <button type="button" id="global-pause-btn" class="btn btn-ghost btn-sm" aria-pressed="false" data-paused="false">Pause all</button>
+        <button type="button" id="notify-btn" class="btn btn-ghost btn-sm" aria-pressed="false" hidden>Notify: Off</button>
         <button type="button" id="refresh-btn" class="btn btn-ghost btn-sm">Refresh</button>
         <button type="button" id="logout-btn" class="btn btn-ghost btn-sm">Sign out</button>
       </div>
@@ -321,7 +562,7 @@
           </svg>
           <h1 id="auth-heading">Continuant</h1>
         </div>
-        <p class="auth-lead">Sign in with your owner token to manage responsibilities and review reports.</p>
+        <p class="auth-lead">Sign in with your owner token to ask questions, manage responsibilities, and review reports.</p>
         <div id="auth-banner" class="banner" role="alert" hidden></div>
         <form id="auth-form" autocomplete="off" novalidate>
           <div class="field">
@@ -338,69 +579,143 @@
     </section>
 
     <div id="console-view" class="console-shell" hidden>
+      <div id="global-pause-banner" class="banner banner--warn" role="status" hidden>
+        <div class="banner-text">
+          <span class="banner-title">All work is paused.</span>
+          <span>Active reviews have stopped and scheduled runs are held until you resume. Individual pauses are preserved.</span>
+        </div>
+        <button type="button" id="global-resume-inline-btn" class="btn btn-primary btn-sm">Resume all</button>
+      </div>
       <div id="console-banner" class="banner" role="alert" hidden></div>
+      <div id="dictation-status" class="dictation-bar" role="status" aria-live="polite" hidden></div>
+
       <div class="workspace">
         <section class="panel-main" aria-labelledby="goals-heading">
           <div class="section-head">
-            <h1 id="goals-heading" tabindex="-1">Responsibilities</h1>
-            <span id="goal-total" class="count-pill" aria-label="Total responsibilities">0</span>
+            <div class="section-head-left">
+              <h1 id="goals-heading" tabindex="-1">Assistant feed</h1>
+              <span id="goal-total" class="count-pill" aria-label="Total items">0</span>
+            </div>
           </div>
-          <div id="filter-bar" class="filter-bar" role="group" aria-label="Filter responsibilities by state"></div>
+          <div id="filter-bar" class="filter-bar" role="group" aria-label="Filter items by state"></div>
           <div id="goals-container" class="goal-list"></div>
         </section>
 
-        <aside class="panel-side" aria-labelledby="composer-heading">
-          <div class="composer-card">
-            <h2 id="composer-heading">New responsibility</h2>
-            <p class="composer-lead">Starts right away, then repeats on schedule.</p>
-            <div id="form-error" class="banner banner--error" role="alert" hidden></div>
-            <form id="create-form" autocomplete="off" novalidate>
-              <div class="field">
-                <label for="goal-text">Goal</label>
-                <textarea id="goal-text" name="goal" class="textarea" rows="3" required maxlength="4000" autocomplete="off" aria-describedby="goal-text-hint" placeholder="What should Continuant watch and report on?"></textarea>
-                <p id="goal-text-hint" class="hint">Describe the change or question you want checked.</p>
+        <section id="composer-panel" class="panel-composer side-card" aria-labelledby="composer-heading">
+          <div class="side-card-head">
+            <h2 id="composer-heading">Ask Continuant</h2>
+          </div>
+          <p id="composer-lead" class="side-lead">Ask a question once. Follow up inline anytime.</p>
+
+          <div class="mode-switch" role="group" aria-label="Request type">
+            <button type="button" id="mode-once-btn" class="mode-btn" data-mode="once" aria-pressed="true">Ask once</button>
+            <button type="button" id="mode-scheduled-btn" class="mode-btn" data-mode="scheduled" aria-pressed="false">Scheduled</button>
+          </div>
+
+          <div id="form-error" class="banner banner--error" role="alert" hidden></div>
+          <form id="create-form" autocomplete="off" novalidate>
+            <div class="field">
+              <div class="field-label-row">
+                <label id="goal-text-label" for="goal-text">Question</label>
+                <button type="button" id="dictate-goal-btn" class="btn btn-ghost btn-xs" aria-pressed="false" hidden>Dictate</button>
               </div>
-              <div class="field">
-                <label for="goal-url">Source URL <span class="field-optional">(optional)</span></label>
-                <input id="goal-url" name="url" type="url" inputmode="url" class="input" autocomplete="off" spellcheck="false" aria-describedby="goal-url-hint" placeholder="https://example.com/releases">
-                <p id="goal-url-hint" class="hint">Public https:// page to check.</p>
-              </div>
-              <div class="field">
-                <div class="check-card">
+              <textarea id="goal-text" name="goal" class="textarea" rows="3" required autocomplete="off" aria-describedby="goal-text-hint" placeholder="What would you like help with?"></textarea>
+              <p id="goal-text-hint" class="hint">One-time questions complete after answering and can be continued inline.</p>
+            </div>
+
+            <div class="field">
+              <label for="goal-url">Source URL <span class="field-optional">(optional)</span></label>
+              <input id="goal-url" name="url" type="url" inputmode="url" class="input" autocomplete="off" spellcheck="false" aria-describedby="goal-url-hint" placeholder="https://example.com/releases">
+              <p id="goal-url-hint" class="hint">Public HTTPS page, or a permitted site if opened in your browser.</p>
+            </div>
+
+            <div id="composer-grants" class="field" hidden>
+              <p class="grants-heading">Source grants for this request</p>
+              <div class="grants-group">
+
+                <div id="grant-browser-wrap" class="check-card" hidden>
+                  <label class="check-row" for="goal-browser">
+                    <input id="goal-browser" name="browser" type="checkbox" class="check-input" autocomplete="off" aria-describedby="goal-browser-hint">
+                    <span class="check-label">Allow permitted browser tabs</span>
+                  </label>
+                  <p id="goal-browser-hint" class="hint check-hint">The model receives visible excerpts from matching tabs on permitted sites.</p>
+                  <label id="open-page-wrap" class="check-row" hidden>
+                    <input id="open-page" type="checkbox" class="check-input" autocomplete="off">
+                    <span>Open the source URL in a background tab if needed. Use my signed-in browser for this question and its follow-ups.</span>
+                  </label>
+                </div>
+
+                <div id="grant-device-wrap" class="check-card" hidden>
                   <label class="check-row" for="goal-device">
                     <input id="goal-device" name="device" type="checkbox" class="check-input" autocomplete="off" aria-describedby="goal-device-hint">
                     <span class="check-label">Allow paired device files</span>
                   </label>
-                  <p id="goal-device-hint" class="hint check-hint">Lets this goal list and read text or Markdown files from your paired directory (read-only). File excerpts read for this goal are sent to the configured model.</p>
+                  <p id="goal-device-hint" class="hint check-hint">Read-only access to text or Markdown files in your paired directory. File excerpts are sent to the model.</p>
                 </div>
               </div>
-              <div class="field">
-                <label for="goal-interval-value">Review interval</label>
-                <div class="interval-row">
-                  <input id="goal-interval-value" name="intervalValue" type="number" class="input" min="1" step="1" value="15" required aria-describedby="interval-hint">
-                  <select id="goal-interval-unit" name="intervalUnit" class="select" aria-label="Review interval unit">
-                    <option value="1">seconds</option>
-                    <option value="60" selected>minutes</option>
-                    <option value="3600">hours</option>
-                    <option value="86400">days</option>
-                  </select>
-                </div>
-                <div class="preset-row" role="group" aria-label="Interval presets">
-                  <button type="button" class="chip" data-preset="60" aria-label="Set interval to 1 minute">1m</button>
-                  <button type="button" class="chip" data-preset="900" aria-label="Set interval to 15 minutes">15m</button>
-                  <button type="button" class="chip" data-preset="3600" aria-label="Set interval to 1 hour">1h</button>
-                  <button type="button" class="chip" data-preset="21600" aria-label="Set interval to 6 hours">6h</button>
-                  <button type="button" class="chip" data-preset="86400" aria-label="Set interval to 24 hours">24h</button>
-                </div>
-                <p id="interval-hint" class="hint"></p>
+            </div>
+
+            <div id="interval-field" class="field" hidden>
+              <label for="goal-interval-value">Review interval</label>
+              <div class="interval-row">
+                <input id="goal-interval-value" name="intervalValue" type="number" class="input" min="1" step="1" value="15" aria-describedby="interval-hint">
+                <select id="goal-interval-unit" name="intervalUnit" class="select" aria-label="Review interval unit">
+                  <option value="1">seconds</option>
+                  <option value="60" selected>minutes</option>
+                  <option value="3600">hours</option>
+                  <option value="86400">days</option>
+                </select>
               </div>
-              <button type="submit" id="create-btn" class="btn btn-primary btn-full">Add responsibility</button>
-            </form>
+              <div class="preset-row" role="group" aria-label="Interval presets">
+                <button type="button" class="chip" data-preset="60" aria-label="Set interval to 1 minute">1m</button>
+                <button type="button" class="chip" data-preset="900" aria-label="Set interval to 15 minutes">15m</button>
+                <button type="button" class="chip" data-preset="3600" aria-label="Set interval to 1 hour">1h</button>
+                <button type="button" class="chip" data-preset="21600" aria-label="Set interval to 6 hours">6h</button>
+                <button type="button" class="chip" data-preset="86400" aria-label="Set interval to 24 hours">24h</button>
+              </div>
+              <p id="interval-hint" class="hint"></p>
+            </div>
+
+            <button type="submit" id="create-btn" class="btn btn-primary btn-full">Ask</button>
+          </form>
+        </section>
+
+        <section id="profile-panel" class="panel-profile side-card" aria-labelledby="profile-heading">
+          <div class="side-card-head">
+            <h2 id="profile-heading">Standing profile</h2>
           </div>
-        </aside>
+          <p class="side-lead">Owner preferences applied across requests, kept separate from external sources.</p>
+          <div id="profile-error" class="banner banner--error" role="alert" hidden></div>
+          <form id="profile-form" autocomplete="off" novalidate>
+            <div class="field">
+              <label for="profile-input">Preferences &amp; instructions</label>
+              <textarea id="profile-input" name="profile" class="textarea textarea--profile" rows="4" autocomplete="off" aria-describedby="profile-byte-count" placeholder="e.g., Keep answers concise, use metric units and 24-hour times."></textarea>
+              <div class="profile-meta">
+                <span id="profile-byte-count">0 / 4096 bytes</span>
+                <span id="profile-status" class="profile-status"></span>
+              </div>
+            </div>
+            <div class="profile-actions">
+              <button type="submit" id="profile-save-btn" class="btn btn-primary btn-sm">Save profile</button>
+              <button type="button" id="profile-clear-btn" class="btn btn-ghost btn-sm">Clear</button>
+            </div>
+          </form>
+        </section>
       </div>
     </div>
   </main>
+
+  <div id="dictation-disclosure" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dictation-disclosure-title" hidden>
+    <div class="modal-card">
+      <h2 id="dictation-disclosure-title">Voice dictation privacy notice</h2>
+      <p>Dictation uses your browser's built-in speech recognition service. Depending on your browser and operating system, microphone audio may be sent to your browser vendor's speech servers for transcription.</p>
+      <p>Continuant does not record or upload audio. Transcribed text is inserted into your draft so you can review or edit it before sending.</p>
+      <div class="modal-actions">
+        <button type="button" id="dictation-cancel-btn" class="btn btn-ghost btn-sm">Cancel</button>
+        <button type="button" id="dictation-accept-btn" class="btn btn-primary btn-sm">Allow dictation</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     (function () {
@@ -408,18 +723,34 @@
 
       const MIN_INTERVAL = 60;
       const MAX_INTERVAL = 604800;
+      const MAX_TEXT_BYTES = 4096;
       const POLL_ACTIVE_MS = 3000;
       const POLL_IDLE_MS = 10000;
-      const STATES = ["ready", "running", "waiting", "paused", "failed"];
+      const STATES = ["ready", "running", "waiting", "completed", "paused", "failed"];
 
-      // Session token and UI state remain strictly in closure memory.
+      // All session credentials and private UI state live strictly in closure memory.
       let sessionToken = "";
       let goals = [];
-      let lastSignature = "";
+      let serverSettings = defaultSettings();
+      let composerMode = "once";
       let activeFilter = "all";
       let pendingDeleteId = null;
       let busyGoals = new Map();
       let openHistoryIds = new Set();
+      let followupDrafts = new Map();
+      let followupErrors = new Map();
+      let cardRegistry = new Map();
+      let seenReportFingerprints = new Map();
+      let seenReportBaselineReady = false;
+      let notificationsEnabled = false;
+      let activeNotifications = new Set();
+      let activeBlobUrls = new Set();
+      let profileDirty = false;
+      let profileInFlight = false;
+      let globalPauseInFlight = false;
+      let dictationDisclosureAccepted = false;
+      let activeDictation = null;
+      let pendingDictationTarget = null;
       let pollTimer = null;
       let pollController = null;
       let sessionController = null;
@@ -429,11 +760,26 @@
       let connectInFlight = false;
       let createInFlight = false;
 
+      const textEncoder = typeof TextEncoder === "function" ? new TextEncoder() : null;
+
+      function defaultSettings() {
+        return {
+          profile: "",
+          paused: false,
+          browser: false,
+          device: false,
+          model: ""
+        };
+      }
+
       const $ = function (id) { return document.getElementById(id); };
       const el = {
         liveStatus: $("live-status"),
         consoleHeader: $("console-header"),
+        modelBadge: $("model-badge"),
         syncStatus: $("sync-status"),
+        globalPauseBtn: $("global-pause-btn"),
+        notifyBtn: $("notify-btn"),
         refreshBtn: $("refresh-btn"),
         logoutBtn: $("logout-btn"),
         authView: $("auth-view"),
@@ -443,20 +789,46 @@
         toggleTokenBtn: $("toggle-token-btn"),
         connectBtn: $("connect-btn"),
         consoleView: $("console-view"),
+        globalPauseBanner: $("global-pause-banner"),
+        globalResumeInlineBtn: $("global-resume-inline-btn"),
         consoleBanner: $("console-banner"),
+        dictationStatus: $("dictation-status"),
         goalsHeading: $("goals-heading"),
         goalTotal: $("goal-total"),
         filterBar: $("filter-bar"),
         goalsContainer: $("goals-container"),
+        composerHeading: $("composer-heading"),
+        composerLead: $("composer-lead"),
+        modeOnceBtn: $("mode-once-btn"),
+        modeScheduledBtn: $("mode-scheduled-btn"),
         createForm: $("create-form"),
         formError: $("form-error"),
+        goalTextLabel: $("goal-text-label"),
         goalText: $("goal-text"),
+        goalTextHint: $("goal-text-hint"),
+        dictateGoalBtn: $("dictate-goal-btn"),
         goalUrl: $("goal-url"),
+        composerGrants: $("composer-grants"),
+        grantBrowserWrap: $("grant-browser-wrap"),
+        goalBrowser: $("goal-browser"),
+        openPage: $("open-page"),
+        grantDeviceWrap: $("grant-device-wrap"),
         goalDevice: $("goal-device"),
+        intervalField: $("interval-field"),
         intervalValue: $("goal-interval-value"),
         intervalUnit: $("goal-interval-unit"),
         intervalHint: $("interval-hint"),
-        createBtn: $("create-btn")
+        createBtn: $("create-btn"),
+        profileForm: $("profile-form"),
+        profileInput: $("profile-input"),
+        profileByteCount: $("profile-byte-count"),
+        profileStatus: $("profile-status"),
+        profileError: $("profile-error"),
+        profileSaveBtn: $("profile-save-btn"),
+        profileClearBtn: $("profile-clear-btn"),
+        dictationDisclosure: $("dictation-disclosure"),
+        dictationCancelBtn: $("dictation-cancel-btn"),
+        dictationAcceptBtn: $("dictation-accept-btn")
       };
 
       // Safe text-only DOM builder (never interprets HTML).
@@ -470,9 +842,12 @@
             else if (k === "text") node.textContent = v;
             else if (k === "on") {
               Object.keys(v).forEach(function (ev) { node.addEventListener(ev, v[ev]); });
-            } else if (k === "disabled" || k === "open" || k === "hidden") {
+            } else if (k === "disabled" || k === "open" || k === "hidden" || k === "required") {
               node[k] = Boolean(v);
-            } else if (k === "href" || k === "target" || k === "rel" || k === "title" || k === "type") {
+            } else if (
+              k === "href" || k === "target" || k === "rel" || k === "title" ||
+              k === "type" || k === "placeholder" || k === "rows" || k === "value" || k === "name"
+            ) {
               node[k] = v;
             } else {
               node.setAttribute(k, String(v));
@@ -486,6 +861,30 @@
           });
         }
         return node;
+      }
+
+      function utf8ByteLength(str) {
+        if (!str) return 0;
+        if (textEncoder) return textEncoder.encode(str).length;
+        let bytes = 0;
+        for (let i = 0; i < str.length; i += 1) {
+          const code = str.charCodeAt(i);
+          if (code < 0x80) bytes += 1;
+          else if (code < 0x800) bytes += 2;
+          else if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
+            bytes += 4;
+            i += 1;
+          } else bytes += 3;
+        }
+        return bytes;
+      }
+
+      function getSpeechRecognitionCtor() {
+        return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+      }
+
+      function hasNotificationApi() {
+        return typeof window.Notification === "function";
       }
 
       function announce(msg) {
@@ -513,15 +912,31 @@
         node.hidden = false;
       }
 
+      function normalizeSettings(raw) {
+        const s = raw && typeof raw === "object" ? raw : {};
+        return {
+          profile: typeof s.profile === "string" ? s.profile : "",
+          paused: s.paused === true,
+          browser: s.browser === true,
+          device: s.device === true,
+          model: typeof s.model === "string" ? s.model.trim() : ""
+        };
+      }
+
       function normalizeGoal(raw) {
         const g = raw && typeof raw === "object" ? raw : {};
         const hist = Array.isArray(g.history) ? g.history : [];
+        const msgs = Array.isArray(g.messages) ? g.messages : [];
+        const interval = typeof g.interval === "number" && Number.isFinite(g.interval) ? Math.trunc(g.interval) : 0;
         return {
           id: typeof g.id === "string" ? g.id : "",
           goal: typeof g.goal === "string" ? g.goal : "",
           url: typeof g.url === "string" ? g.url : "",
-          interval: typeof g.interval === "number" && Number.isFinite(g.interval) ? Math.trunc(g.interval) : 0,
+          interval: interval,
+          once: g.once === true,
           device: g.device === true,
+          browser: g.browser === true,
+          openPage: g.open_page === true,
           state: typeof g.state === "string" && g.state.trim() ? g.state.trim().toLowerCase() : "unknown",
           updated: typeof g.updated === "string" ? g.updated : "",
           next: typeof g.next === "string" ? g.next : "",
@@ -533,6 +948,15 @@
             return {
               time: typeof e.time === "string" ? e.time : "",
               text: typeof e.text === "string" ? e.text : ""
+            };
+          }),
+          messages: msgs.map(function (item) {
+            const m = item && typeof item === "object" ? item : {};
+            const role = typeof m.role === "string" && m.role.trim().toLowerCase() === "assistant" ? "assistant" : "user";
+            return {
+              role: role,
+              text: typeof m.text === "string" ? m.text : "",
+              time: typeof m.time === "string" ? m.time : ""
             };
           })
         };
@@ -573,7 +997,7 @@
       }
 
       function formatInterval(sec) {
-        if (!Number.isFinite(sec) || sec <= 0) return "Unscheduled";
+        if (!Number.isFinite(sec) || sec <= 0) return "One-time";
         if (sec % 86400 === 0) { const d = sec / 86400; return "Every " + d + (d === 1 ? " day" : " days"); }
         if (sec % 3600 === 0) { const hr = sec / 3600; return "Every " + hr + (hr === 1 ? " hour" : " hours"); }
         if (sec % 60 === 0) return "Every " + (sec / 60) + " min";
@@ -589,16 +1013,449 @@
         return { label: label, full: date.toLocaleString() };
       }
 
+      function truncateText(text, maxLen) {
+        const clean = (text || "").replace(/\s+/g, " ").trim();
+        if (clean.length <= maxLen) return clean;
+        return clean.slice(0, Math.max(0, maxLen - 1)).trimEnd() + "…";
+      }
+
       function updateSyncStatus(text) {
         if (text !== undefined) { el.syncStatus.textContent = text; return; }
         if (!lastSyncedAt) { el.syncStatus.textContent = "Ready"; return; }
         try {
-          el.syncStatus.textContent = "Synced " + new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(lastSyncedAt);
+          el.syncStatus.textContent = "Synced " + new Intl.DateTimeFormat(undefined, {
+            hour: "2-digit", minute: "2-digit", second: "2-digit"
+          }).format(lastSyncedAt);
         } catch (_) {
           el.syncStatus.textContent = "Synced";
         }
       }
 
+      // --- Notifications (opt-in, open-tab only, deduplicated) ---
+      function reportFingerprint(goal) {
+        const assistantMsgs = goal.messages.filter(function (m) { return m.role === "assistant"; });
+        const lastMsg = assistantMsgs.length > 0 ? assistantMsgs[assistantMsgs.length - 1] : null;
+        const lastHist = goal.history.length > 0 ? goal.history[goal.history.length - 1] : null;
+        const hasReport = Boolean(goal.result && goal.result.trim()) || Boolean(lastMsg && lastMsg.text.trim());
+        if (!hasReport) return "";
+        return JSON.stringify({
+          result: goal.result,
+          msgCount: assistantMsgs.length,
+          lastMsgTime: lastMsg ? lastMsg.time : "",
+          lastMsgText: lastMsg ? lastMsg.text : "",
+          histLen: goal.history.length,
+          lastHistTime: lastHist ? lastHist.time : "",
+          lastHistText: lastHist ? lastHist.text : ""
+        });
+      }
+
+      function closeActiveNotifications() {
+        activeNotifications.forEach(function (n) {
+          try { if (n && typeof n.close === "function") n.close(); } catch (_) {}
+        });
+        activeNotifications.clear();
+      }
+
+      function updateNotifyButton() {
+        if (!hasNotificationApi()) {
+          el.notifyBtn.hidden = true;
+          return;
+        }
+        el.notifyBtn.hidden = false;
+        const on = notificationsEnabled && window.Notification.permission === "granted";
+        el.notifyBtn.setAttribute("aria-pressed", on ? "true" : "false");
+        el.notifyBtn.textContent = on ? "Notify: On" : "Notify: Off";
+        el.notifyBtn.className = on ? "btn btn-active btn-sm" : "btn btn-ghost btn-sm";
+      }
+
+      function processReportNotifications(list) {
+        const currentIds = new Set();
+        list.forEach(function (goal) {
+          currentIds.add(goal.id);
+          const fp = reportFingerprint(goal);
+          if (!seenReportBaselineReady) {
+            seenReportFingerprints.set(goal.id, fp);
+            return;
+          }
+          const prevFp = seenReportFingerprints.has(goal.id) ? seenReportFingerprints.get(goal.id) : "";
+          seenReportFingerprints.set(goal.id, fp);
+          if (!fp || fp === prevFp) return;
+          if (!notificationsEnabled || !hasNotificationApi() || window.Notification.permission !== "granted") return;
+          const title = "Continuant: New report";
+          const excerpt = goal.result || (function () {
+            for (let i = goal.messages.length - 1; i >= 0; i -= 1) {
+              if (goal.messages[i].role === "assistant" && goal.messages[i].text.trim()) {
+                return goal.messages[i].text;
+              }
+            }
+            return "";
+          })();
+          const body = truncateText(goal.goal || "Responsibility", 72) +
+            (excerpt ? " — " + truncateText(excerpt, 140) : "");
+          try {
+            const notif = new window.Notification(title, {
+              body: body,
+              tag: "continuant-" + goal.id
+            });
+            activeNotifications.add(notif);
+            if (typeof notif.addEventListener === "function") {
+              notif.addEventListener("close", function () { activeNotifications.delete(notif); });
+            }
+          } catch (_) {}
+        });
+        seenReportFingerprints.forEach(function (_, id) {
+          if (!currentIds.has(id)) seenReportFingerprints.delete(id);
+        });
+        seenReportBaselineReady = true;
+      }
+
+      // --- Markdown report export (client-side, credential-free) ---
+      function hasDownloadableReport(goal) {
+        if (goal.result && goal.result.trim()) return true;
+        if (goal.history.length > 0) return true;
+        return goal.messages.some(function (m) { return m.role === "assistant" && m.text.trim(); });
+      }
+
+      function buildMarkdownFilename(goal) {
+        const raw = (goal.goal || "report").toLowerCase();
+        const slug = raw.replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 42) || "report";
+        const idPart = (goal.id || "").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 8);
+        return "continuant-" + slug + (idPart ? "-" + idPart : "") + ".md";
+      }
+
+      function buildReportMarkdown(goal) {
+        const lines = [];
+        const singleLineTitle = (goal.goal || "Untitled responsibility").replace(/\s+/g, " ").trim();
+        lines.push("# " + singleLineTitle);
+        lines.push("");
+        lines.push("- **Type:** " + (goal.once || goal.interval <= 0 ? "One-time" : "Scheduled (" + formatInterval(goal.interval) + ")"));
+        lines.push("- **State:** " + goal.state);
+        if (goal.updated) lines.push("- **Updated:** " + goal.updated);
+        if (goal.url) lines.push("- **Source URL:** " + goal.url);
+        const grants = [];
+        if (goal.browser) grants.push("browser");
+        if (goal.device) grants.push("device");
+        if (grants.length > 0) lines.push("- **Grants:** " + grants.join(", "));
+        lines.push("");
+
+        if (goal.result && goal.result.trim()) {
+          lines.push("## Latest report");
+          lines.push("");
+          lines.push(goal.result.trim());
+          lines.push("");
+        }
+
+        if (goal.messages.length > 0) {
+          lines.push("## Conversation");
+          lines.push("");
+          goal.messages.forEach(function (msg) {
+            const speaker = msg.role === "assistant" ? "Assistant" : "You";
+            const ts = msg.time ? " (" + msg.time + ")" : "";
+            lines.push("### " + speaker + ts);
+            lines.push("");
+            lines.push(msg.text);
+            lines.push("");
+          });
+        }
+
+        if (goal.history.length > 0) {
+          lines.push("## History");
+          lines.push("");
+          sortHistory(goal.history).forEach(function (entry) {
+            lines.push("### " + (entry.time || "Unknown time"));
+            lines.push("");
+            lines.push(entry.text);
+            lines.push("");
+          });
+        }
+
+        return lines.join("\n").trimEnd() + "\n";
+      }
+
+      function revokeAllBlobUrls() {
+        activeBlobUrls.forEach(function (url) {
+          try { URL.revokeObjectURL(url); } catch (_) {}
+        });
+        activeBlobUrls.clear();
+      }
+
+      function downloadGoalMarkdown(goal) {
+        if (!goal || !hasDownloadableReport(goal)) return;
+        const markdown = buildReportMarkdown(goal);
+        const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        activeBlobUrls.add(url);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = buildMarkdownFilename(goal);
+        link.rel = "noopener noreferrer";
+        link.style.display = "none";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(function () {
+          if (activeBlobUrls.has(url)) {
+            activeBlobUrls.delete(url);
+            try { URL.revokeObjectURL(url); } catch (_) {}
+          }
+        }, 1000);
+        announce("Report downloaded as Markdown.");
+      }
+
+      // --- Optional voice dictation (feature-detected, explicit privacy disclosure) ---
+      function setDictationStatus(msg) {
+        if (!msg) {
+          el.dictationStatus.hidden = true;
+          el.dictationStatus.textContent = "";
+          return;
+        }
+        el.dictationStatus.textContent = msg;
+        el.dictationStatus.hidden = false;
+      }
+
+      function stopDictation(opts) {
+        const abort = Boolean(opts && opts.abort);
+        if (!activeDictation) {
+          setDictationStatus("");
+          return;
+        }
+        const current = activeDictation;
+        activeDictation = null;
+        if (current.btn) {
+          current.btn.setAttribute("aria-pressed", "false");
+          current.btn.textContent = "Dictate";
+          current.btn.className = current.baseClassName;
+        }
+        setDictationStatus("");
+        try {
+          if (abort && typeof current.recognition.abort === "function") current.recognition.abort();
+          else if (typeof current.recognition.stop === "function") current.recognition.stop();
+        } catch (_) {}
+      }
+
+      function closeDictationDisclosure(restoreFocusBtn) {
+        el.dictationDisclosure.hidden = true;
+        const target = pendingDictationTarget;
+        pendingDictationTarget = null;
+        if (restoreFocusBtn && target && target.btn && document.contains(target.btn)) {
+          target.btn.focus();
+        }
+      }
+
+      function beginDictation(target) {
+        const Ctor = getSpeechRecognitionCtor();
+        if (!Ctor || !target || !target.input) return;
+        stopDictation({ abort: true });
+
+        let recognition;
+        try {
+          recognition = new Ctor();
+        } catch (_) {
+          showBanner(el.consoleBanner, "Could not start browser speech recognition.", "error");
+          return;
+        }
+
+        recognition.interimResults = true;
+        recognition.continuous = false;
+        recognition.lang = (typeof navigator !== "undefined" && navigator.language) ? navigator.language : "en-US";
+
+        const baseClassName = target.btn.getAttribute("data-base-class") || target.btn.className;
+        target.btn.setAttribute("data-base-class", baseClassName);
+        target.btn.setAttribute("aria-pressed", "true");
+        target.btn.textContent = "Stop";
+        target.btn.className = "btn btn-dictating btn-xs";
+
+        const state = {
+          recognition: recognition,
+          input: target.input,
+          btn: target.btn,
+          baseClassName: baseClassName,
+          onDraftChange: target.onDraftChange || null
+        };
+        activeDictation = state;
+        setDictationStatus("Listening… speak now, or click Stop when done.");
+        announce("Dictation started.");
+
+        recognition.onresult = function (ev) {
+          if (activeDictation !== state || !ev || !ev.results) return;
+          let finalChunk = "";
+          let interimChunk = "";
+          const startIdx = typeof ev.resultIndex === "number" ? ev.resultIndex : 0;
+          for (let i = startIdx; i < ev.results.length; i += 1) {
+            const res = ev.results[i];
+            if (!res || !res[0] || typeof res[0].transcript !== "string") continue;
+            if (res.isFinal) finalChunk += res[0].transcript;
+            else interimChunk += res[0].transcript;
+          }
+          if (finalChunk.trim()) {
+            const cur = state.input.value;
+            const sep = cur && !/\s$/.test(cur) ? " " : "";
+            state.input.value = cur + sep + finalChunk.trim();
+            if (state.onDraftChange) state.onDraftChange(state.input.value);
+          }
+          if (interimChunk.trim()) {
+            setDictationStatus("Listening: " + interimChunk.trim());
+          } else {
+            setDictationStatus("Listening…");
+          }
+        };
+
+        recognition.onerror = function (ev) {
+          if (activeDictation !== state) return;
+          const code = ev && ev.error ? String(ev.error) : "unknown";
+          stopDictation({ abort: false });
+          if (code !== "aborted" && code !== "no-speech") {
+            showBanner(el.consoleBanner, "Dictation stopped (" + code + ").", "error");
+          }
+        };
+
+        recognition.onend = function () {
+          if (activeDictation !== state) return;
+          stopDictation({ abort: false });
+          announce("Dictation ended.");
+        };
+
+        try {
+          recognition.start();
+        } catch (_) {
+          stopDictation({ abort: true });
+          showBanner(el.consoleBanner, "Could not start microphone dictation.", "error");
+        }
+      }
+
+      function requestDictation(target) {
+        if (!getSpeechRecognitionCtor()) return;
+        if (activeDictation && activeDictation.input === target.input) {
+          stopDictation({ abort: false });
+          return;
+        }
+        if (!dictationDisclosureAccepted) {
+          pendingDictationTarget = target;
+          el.dictationDisclosure.hidden = false;
+          el.dictationAcceptBtn.focus();
+          return;
+        }
+        beginDictation(target);
+      }
+
+      function updateDictationVisibility() {
+        const supported = Boolean(getSpeechRecognitionCtor());
+        el.dictateGoalBtn.hidden = !supported;
+        cardRegistry.forEach(function (rec) {
+          if (rec.followupDictateBtn) rec.followupDictateBtn.hidden = !supported;
+        });
+      }
+
+      // --- Composer mode & configured grants ---
+      function updateOpenPage() {
+        const available = composerMode === "once" && el.goalBrowser.checked && el.goalUrl.value.trim() !== "";
+        $("open-page-wrap").hidden = !available;
+        if (!available) el.openPage.checked = false;
+      }
+      el.goalBrowser.addEventListener("change", updateOpenPage);
+      el.goalUrl.addEventListener("input", function () {
+        el.openPage.checked = false;
+        updateOpenPage();
+      });
+
+      function setComposerMode(mode) {
+        composerMode = mode === "scheduled" ? "scheduled" : "once";
+        const isOnce = composerMode === "once";
+        el.modeOnceBtn.setAttribute("aria-pressed", isOnce ? "true" : "false");
+        el.modeScheduledBtn.setAttribute("aria-pressed", isOnce ? "false" : "true");
+        el.composerHeading.textContent = isOnce ? "Ask Continuant" : "New responsibility";
+        el.composerLead.textContent = isOnce
+          ? "Ask a question once. Follow up inline anytime."
+          : "Starts right away, then repeats on your schedule.";
+        el.goalTextLabel.textContent = isOnce ? "Question" : "Goal";
+        el.goalText.placeholder = isOnce
+          ? "What would you like help with?"
+          : "What should Continuant watch and report on?";
+        el.goalTextHint.textContent = isOnce
+          ? "One-time questions complete after answering and can be continued inline."
+          : "Describe the change or question you want checked periodically.";
+        updateOpenPage();
+        el.intervalField.hidden = isOnce;
+        el.intervalValue.required = !isOnce;
+        if (!createInFlight) {
+          el.createBtn.textContent = isOnce ? "Ask" : "Add responsibility";
+        }
+        showBanner(el.formError, "");
+        if (!isOnce) updateIntervalHint();
+      }
+
+      function applySettingsToUI(settings, opts) {
+        const prevProfile = serverSettings.profile;
+        serverSettings = normalizeSettings(settings);
+
+        // Model badge
+        if (serverSettings.model) {
+          el.modelBadge.textContent = serverSettings.model;
+          el.modelBadge.title = "Model: " + serverSettings.model;
+          el.modelBadge.hidden = false;
+        } else {
+          el.modelBadge.textContent = "";
+          el.modelBadge.hidden = true;
+        }
+
+        // Global pause UI
+        el.globalPauseBtn.setAttribute("aria-pressed", serverSettings.paused ? "true" : "false");
+        el.globalPauseBtn.setAttribute("data-paused", serverSettings.paused ? "true" : "false");
+        if (!globalPauseInFlight) {
+          el.globalPauseBtn.disabled = false;
+          el.globalPauseBtn.textContent = serverSettings.paused ? "Resume all" : "Pause all";
+          el.globalPauseBtn.className = serverSettings.paused ? "btn btn-warn btn-sm" : "btn btn-ghost btn-sm";
+        }
+        el.globalResumeInlineBtn.disabled = globalPauseInFlight;
+        el.globalPauseBanner.hidden = !serverSettings.paused;
+
+        // Per-goal source grants: show ONLY configured integrations
+        el.grantBrowserWrap.hidden = !serverSettings.browser;
+        if (!serverSettings.browser) el.goalBrowser.checked = false;
+        updateOpenPage();
+        el.grantDeviceWrap.hidden = !serverSettings.device;
+        if (!serverSettings.device) el.goalDevice.checked = false;
+        el.composerGrants.hidden = !(serverSettings.browser || serverSettings.device);
+
+        // Standing profile: NEVER overwrite an active or dirty draft
+        const forceProfileSync = Boolean(opts && opts.forceProfileSync);
+        const inputFocused = document.activeElement === el.profileInput;
+        if (forceProfileSync || (!profileDirty && !inputFocused)) {
+          el.profileInput.value = serverSettings.profile;
+          profileDirty = false;
+        } else if (prevProfile !== serverSettings.profile && profileDirty) {
+          el.profileStatus.textContent = "Unsaved edits (server updated)";
+          el.profileStatus.className = "profile-status profile-status--dirty";
+        }
+        updateProfileMeta();
+      }
+
+      function updateProfileMeta(explicitStatus, statusKind) {
+        const val = el.profileInput.value;
+        const bytes = utf8ByteLength(val);
+        const overLimit = bytes > MAX_TEXT_BYTES;
+        el.profileByteCount.textContent = bytes + " / " + MAX_TEXT_BYTES + " bytes";
+        el.profileByteCount.className = overLimit ? "hint--error" : "";
+
+        if (explicitStatus !== undefined) {
+          el.profileStatus.textContent = explicitStatus;
+          el.profileStatus.className = "profile-status" + (statusKind ? " profile-status--" + statusKind : "");
+        } else if (profileDirty) {
+          el.profileStatus.textContent = "Unsaved changes";
+          el.profileStatus.className = "profile-status profile-status--dirty";
+        } else if (serverSettings.profile) {
+          el.profileStatus.textContent = "Saved";
+          el.profileStatus.className = "profile-status profile-status--saved";
+        } else {
+          el.profileStatus.textContent = "Empty";
+          el.profileStatus.className = "profile-status";
+        }
+
+        el.profileSaveBtn.disabled = profileInFlight || overLimit;
+        el.profileClearBtn.disabled = profileInFlight || (val === "" && serverSettings.profile === "");
+      }
+
+      // --- Polling & lifecycle ---
       function stopPolling() {
         if (pollTimer !== null) { clearTimeout(pollTimer); pollTimer = null; }
         if (pollController) { pollController.abort(); pollController = null; }
@@ -616,18 +1473,35 @@
         el.createForm.reset();
         el.goalText.value = "";
         el.goalUrl.value = "";
+        el.goalBrowser.checked = false;
+        updateOpenPage();
         el.goalDevice.checked = false;
+        setComposerMode("once");
         updateIntervalHint();
       }
 
       function clearPrivateState() {
+        stopDictation({ abort: true });
+        closeDictationDisclosure(false);
+        dictationDisclosureAccepted = false;
+        closeActiveNotifications();
+        revokeAllBlobUrls();
         sessionToken = "";
         goals = [];
-        lastSignature = "";
+        serverSettings = defaultSettings();
         activeFilter = "all";
         pendingDeleteId = null;
         busyGoals.clear();
         openHistoryIds.clear();
+        followupDrafts.clear();
+        followupErrors.clear();
+        cardRegistry.clear();
+        seenReportFingerprints.clear();
+        seenReportBaselineReady = false;
+        notificationsEnabled = false;
+        profileDirty = false;
+        profileInFlight = false;
+        globalPauseInFlight = false;
         lastSyncedAt = null;
         connectInFlight = false;
         createInFlight = false;
@@ -637,19 +1511,38 @@
         stopPolling();
         el.liveStatus.textContent = "";
         el.syncStatus.textContent = "";
+        el.modelBadge.textContent = "";
+        el.modelBadge.hidden = true;
+        el.globalPauseBanner.hidden = true;
+        el.globalPauseBtn.disabled = false;
+        el.globalPauseBtn.textContent = "Pause all";
+        el.globalPauseBtn.setAttribute("aria-pressed", "false");
+        el.globalPauseBtn.setAttribute("data-paused", "false");
+        el.globalPauseBtn.className = "btn btn-ghost btn-sm";
         el.refreshBtn.disabled = false;
         el.connectBtn.disabled = false;
         el.connectBtn.textContent = "Connect";
         el.createBtn.disabled = false;
-        el.createBtn.textContent = "Add responsibility";
+        el.profileInput.value = "";
+        el.profileStatus.textContent = "";
+        el.profileByteCount.textContent = "0 / " + MAX_TEXT_BYTES + " bytes";
+        el.profileSaveBtn.disabled = false;
+        el.profileSaveBtn.textContent = "Save profile";
+        el.profileClearBtn.disabled = true;
+        el.profileClearBtn.textContent = "Clear";
         el.goalsContainer.replaceChildren();
         el.filterBar.replaceChildren();
         el.filterBar.hidden = true;
         el.goalTotal.textContent = "0";
+        el.composerGrants.hidden = true;
+        el.grantBrowserWrap.hidden = true;
+        el.grantDeviceWrap.hidden = true;
         resetCreateForm();
         resetTokenField();
+        updateNotifyButton();
         showBanner(el.consoleBanner, "");
         showBanner(el.formError, "");
+        showBanner(el.profileError, "");
         showBanner(el.authBanner, "");
       }
 
@@ -668,6 +1561,8 @@
         el.authView.hidden = true;
         el.consoleHeader.hidden = false;
         el.consoleView.hidden = false;
+        updateNotifyButton();
+        updateDictationVisibility();
         el.goalsHeading.focus();
       }
 
@@ -713,20 +1608,29 @@
         return data;
       }
 
+      async function fetchSettingsSafe(opts) {
+        try {
+          return await apiRequest("/api/settings", opts);
+        } catch (err) {
+          if (err && err.status === 404) return defaultSettings();
+          throw err;
+        }
+      }
+
       function scheduleNextPoll() {
         if (!sessionToken) return;
         if (pollTimer !== null) { clearTimeout(pollTimer); pollTimer = null; }
         if (typeof document.hidden === "boolean" && document.hidden) return;
-        const active = goals.some(function (g) {
+        const active = !serverSettings.paused && goals.some(function (g) {
           return g.state === "running" || g.state === "ready" || (g.state === "waiting" && Boolean(g.pending));
         });
         pollTimer = setTimeout(function () {
           pollTimer = null;
-          refreshGoals({ background: true });
+          refreshAll({ background: true });
         }, active ? POLL_ACTIVE_MS : POLL_IDLE_MS);
       }
 
-      async function refreshGoals(opts) {
+      async function refreshAll(opts) {
         const background = Boolean(opts && opts.background);
         const forceRender = Boolean(opts && opts.forceRender);
         if (!sessionToken || (background && pollController)) return;
@@ -738,9 +1642,13 @@
           updateSyncStatus("Refreshing…");
         }
         try {
-          const data = await apiRequest("/api/goals", { signal: controller.signal });
+          const results = await Promise.all([
+            apiRequest("/api/goals", { signal: controller.signal }),
+            fetchSettingsSafe({ signal: controller.signal })
+          ]);
           if (!sessionToken || controller.signal.aborted) return;
-          applyGoals(Array.isArray(data) ? data.map(normalizeGoal) : [], forceRender);
+          applySettingsToUI(results[1]);
+          applyGoals(Array.isArray(results[0]) ? results[0].map(normalizeGoal) : [], forceRender);
           lastSyncedAt = new Date();
           showBanner(el.consoleBanner, "");
           updateSyncStatus();
@@ -761,51 +1669,30 @@
         }
       }
 
-      function computeRenderSignature(list) {
-        const busy = Array.from(busyGoals.entries()).sort(function (a, b) {
-          return a[0].localeCompare(b[0]);
-        });
-        return JSON.stringify({
-          goals: list,
-          busy: busy,
-          pendingDelete: pendingDeleteId || "",
-          filter: activeFilter
-        });
-      }
-
       function applyGoals(list, forceRender) {
         const sorted = sortGoals(list);
         const ids = new Set(sorted.map(function (g) { return g.id; }));
         openHistoryIds.forEach(function (id) { if (!ids.has(id)) openHistoryIds.delete(id); });
+        followupDrafts.forEach(function (_, id) { if (!ids.has(id)) followupDrafts.delete(id); });
+        followupErrors.forEach(function (_, id) { if (!ids.has(id)) followupErrors.delete(id); });
+        cardRegistry.forEach(function (_, id) { if (!ids.has(id)) cardRegistry.delete(id); });
         if (pendingDeleteId && !ids.has(pendingDeleteId)) pendingDeleteId = null;
         goals = sorted;
-        const sig = computeRenderSignature(sorted);
-        if (forceRender || sig !== lastSignature) {
-          renderConsole();
+        processReportNotifications(sorted);
+        renderConsole();
+        if (activeDictation && activeDictation.input && !document.contains(activeDictation.input)) {
+          stopDictation({ abort: true });
+        }
+        if (forceRender) {
+          updateDictationVisibility();
         }
       }
 
-      function captureFocus() {
-        const a = document.activeElement;
-        if (!a || !el.goalsContainer.contains(a)) return null;
-        const gid = a.getAttribute("data-focus-goal"), key = a.getAttribute("data-focus-key");
-        return gid && key ? { goalId: gid, key: key } : null;
-      }
-
-      function restoreFocus(target) {
-        if (!target) return;
-        const nodes = el.goalsContainer.querySelectorAll("[data-focus-goal]");
-        for (let i = 0; i < nodes.length; i += 1) {
-          const n = nodes[i];
-          if (n.getAttribute("data-focus-goal") === target.goalId && n.getAttribute("data-focus-key") === target.key && !n.disabled) {
-            n.focus();
-            return;
-          }
-        }
-      }
-
+      // --- Filter bar ---
       function renderFilters() {
-        const focused = el.filterBar.contains(document.activeElement) ? document.activeElement.dataset.filter : null;
+        const focusedFilter = el.filterBar.contains(document.activeElement)
+          ? document.activeElement.getAttribute("data-filter")
+          : null;
         const counts = { all: goals.length };
         STATES.forEach(function (s) { counts[s] = 0; });
         goals.forEach(function (g) { counts[g.state] = (counts[g.state] || 0) + 1; });
@@ -822,22 +1709,26 @@
             items.push({ id: s, label: s.charAt(0).toUpperCase() + s.slice(1), count: counts[s] || 0 });
           }
         });
-        let activeBtn = null, focusedBtn = null;
+        let activeBtn = null;
+        let focusedBtn = null;
         const buttons = items.map(function (item) {
           const isActive = activeFilter === item.id;
           const btn = h("button", {
             type: "button",
-            className: "filter-tab", "data-filter": item.id,
+            className: "filter-tab",
+            "data-filter": item.id,
             "aria-pressed": isActive ? "true" : "false",
             text: item.label + " (" + item.count + ")",
             on: { click: function () { activeFilter = item.id; renderConsole(); } }
           });
           if (isActive) activeBtn = btn;
-          if (item.id === focused) focusedBtn = btn;
+          if (item.id === focusedFilter) focusedBtn = btn;
           return btn;
         });
         el.filterBar.replaceChildren.apply(el.filterBar, buttons);
-        if (focused && activeBtn) (focusedBtn || activeBtn).focus();
+        if (focusedFilter && (focusedBtn || activeBtn)) {
+          (focusedBtn || activeBtn).focus();
+        }
       }
 
       function emptyResultCopy(goal, nextInfo) {
@@ -849,12 +1740,22 @@
           if (nextInfo) return "No report yet. Next review " + nextInfo.label + ".";
           return "No report yet. Waiting for the next scheduled review.";
         }
+        if (goal.state === "completed") return "Completed.";
         if (goal.state === "paused") return "Paused. No report yet.";
         if (goal.state === "failed") return "Last review failed before producing a report.";
         return "No report yet.";
       }
 
-      function renderGoalCard(goal) {
+      // --- Keyed per-card rendering (preserves inline drafts & never steals focus) ---
+      function computeCardServerSignature(goal) {
+        return JSON.stringify({
+          goal: goal,
+          busy: busyGoals.get(goal.id) || "",
+          pendingDelete: pendingDeleteId === goal.id
+        });
+      }
+
+      function buildCardHeader(goal) {
         const updated = formatTimestamp(goal.updated) || { label: "unknown" };
         const isDeviceWaiting = goal.state === "waiting" && Boolean(goal.pending);
         const isScheduledWaiting = goal.state === "waiting" && !isDeviceWaiting;
@@ -863,149 +1764,495 @@
         const urlNode = goal.url
           ? (parsedUrl
               ? h("a", {
-                  className: "meta-url", "data-focus-goal": goal.id, "data-focus-key": "source", href: parsedUrl.href, target: "_blank", rel: "noopener noreferrer",
-                  title: parsedUrl.href, text: parsedUrl.host + (parsedUrl.pathname !== "/" ? parsedUrl.pathname : "")
+                  className: "meta-url",
+                  "data-focus-goal": goal.id,
+                  "data-focus-key": "source",
+                  href: parsedUrl.href,
+                  target: "_blank",
+                  rel: "noopener noreferrer",
+                  title: parsedUrl.href,
+                  text: parsedUrl.host + (parsedUrl.pathname !== "/" ? parsedUrl.pathname : "")
                 })
               : h("span", { className: "meta-url", text: goal.url }))
           : null;
 
         const stateClass = STATES.indexOf(goal.state) !== -1 ? goal.state : "unknown";
-        const busyAction = busyGoals.get(goal.id) || "";
-        const isBusy = Boolean(busyAction);
-        const toggleAction = goal.state === "paused" ? "resume" : "pause";
-        const toggleLabel = busyAction === "pause" ? "Pausing…"
-          : busyAction === "resume" ? "Resuming…"
-          : (toggleAction === "resume" ? "Resume" : "Pause");
+        const modeText = (goal.once || goal.interval <= 0) ? "One-time" : formatInterval(goal.interval);
 
-        const waitNode = isDeviceWaiting
-          ? h("div", { className: "wait-box wait-box--device" }, [
-              h("p", { className: "block-label", text: "Waiting on paired device" }),
-              goal.pending === "."
-                ? h("p", { className: "plain-text", text: "Waiting for paired device to list files in the paired directory." })
-                : h("p", { className: "plain-text" }, [
-                    "Waiting for paired device to read ",
-                    h("code", { className: "inline-path", text: goal.pending }),
-                    "."
-                  ])
+        return h("div", { className: "goal-head" }, [
+          h("div", { className: "goal-title-wrap" }, [
+            h("h3", { className: "goal-title", text: goal.goal || "(Untitled request)" }),
+            h("div", { className: "meta-row" }, [
+              h("span", { className: "meta-mode", text: modeText }),
+              goal.browser ? h("span", { className: "meta-grant", "data-grant": "browser", text: goal.openPage ? "Browser page" : "Browser" }) : null,
+              goal.device ? h("span", { className: "meta-grant", "data-grant": "device", text: "Paired files" }) : null,
+              nextInfo ? h("time", { className: "meta-next", datetime: goal.next || undefined, title: nextInfo.full || undefined, text: "Next " + nextInfo.label }) : null,
+              h("time", { datetime: goal.updated || undefined, title: updated.full || undefined, text: "Updated " + updated.label }),
+              urlNode
             ])
-          : null;
+          ]),
+          h("span", { className: "badge badge--" + stateClass, "data-state": goal.state }, [
+            h("span", { className: "badge-dot", "aria-hidden": "true" }),
+            goal.state
+          ])
+        ]);
+      }
 
-        const historyNode = goal.history.length > 0 ? h("details", {
-          className: "history-box",
-          open: openHistoryIds.has(goal.id),
-          on: {
-            toggle: function (ev) {
-              if (ev.currentTarget.open) openHistoryIds.add(goal.id);
-              else openHistoryIds.delete(goal.id);
+      function buildCardBody(goal) {
+        const isDeviceWaiting = goal.state === "waiting" && Boolean(goal.pending);
+        const isScheduledWaiting = goal.state === "waiting" && !isDeviceWaiting;
+        const nextInfo = isScheduledWaiting ? formatTimestamp(goal.next) : null;
+        const parts = [];
+
+        if (isDeviceWaiting) {
+          parts.push(h("div", { className: "wait-box wait-box--device" }, [
+            h("p", { className: "block-label", text: "Waiting on paired device" }),
+            goal.pending === "."
+              ? h("p", { className: "plain-text", text: "Waiting for paired device to list files in the paired directory." })
+              : h("p", { className: "plain-text" }, [
+                  "Waiting for paired device to read ",
+                  h("code", { className: "inline-path", text: goal.pending }),
+                  "."
+                ])
+          ]));
+        }
+
+        if (goal.error) {
+          parts.push(h("div", { className: "error-box", role: "alert" }, [
+            h("p", { className: "block-label", text: "Last error" }),
+            h("p", { className: "plain-text", text: goal.error })
+          ]));
+        }
+
+        if (goal.messages.length > 0) {
+          const msgItems = goal.messages.map(function (m) {
+            const mt = formatTimestamp(m.time) || {};
+            const isAssistant = m.role === "assistant";
+            return h("li", {
+              className: "message-item " + (isAssistant ? "message-item--assistant" : "message-item--user"),
+              "data-role": m.role
+            }, [
+              h("div", { className: "message-meta" }, [
+                h("span", { className: "message-role", text: isAssistant ? "Assistant" : "You" }),
+                m.time ? h("time", {
+                  className: "message-time",
+                  datetime: m.time,
+                  title: mt.full || m.time,
+                  text: mt.label || m.time
+                }) : null
+              ]),
+              h("p", { className: "plain-text", text: m.text })
+            ]);
+          });
+
+          const convChildren = [
+            h("p", { className: "block-label", text: "Conversation" }),
+            h("ol", { className: "conversation-list" }, msgItems)
+          ];
+
+          const lastMsg = goal.messages[goal.messages.length - 1];
+          if (goal.state === "running" || goal.state === "ready") {
+            convChildren.push(h("p", {
+              className: "thread-pending",
+              text: goal.state === "running" ? "Working on reply…" : "Queued for review…"
+            }));
+          } else if (lastMsg && lastMsg.role === "user" && !goal.result) {
+            convChildren.push(h("p", {
+              className: "thread-pending",
+              text: emptyResultCopy(goal, nextInfo)
+            }));
+          }
+
+          parts.push(h("div", { className: "conversation-box" }, convChildren));
+
+          // If goal.result exists and differs from the last assistant message, show it explicitly too.
+          let lastAssistantText = "";
+          for (let i = goal.messages.length - 1; i >= 0; i -= 1) {
+            if (goal.messages[i].role === "assistant") {
+              lastAssistantText = goal.messages[i].text.trim();
+              break;
             }
           }
-        }, [
-          h("summary", { "data-focus-goal": goal.id, "data-focus-key": "history", text: "History (" + goal.history.length + ")" }),
-          h("ul", { className: "history-list" }, sortHistory(goal.history).map(function (entry) {
-            const ht = formatTimestamp(entry.time) || {};
-            return h("li", { className: "history-item" }, [
-              h("time", { className: "history-time", datetime: entry.time || undefined, title: ht.full || undefined, text: ht.full || entry.time || "Unknown time" }),
-              h("p", { className: "plain-text", text: entry.text })
-            ]);
-          }))
-        ]) : null;
+          if (goal.result && goal.result.trim() && goal.result.trim() !== lastAssistantText) {
+            parts.push(h("div", { className: "result-box" }, [
+              h("p", { className: "block-label", text: "Latest report" }),
+              h("p", { className: "plain-text", text: goal.result })
+            ]));
+          }
+        } else {
+          parts.push(h("div", { className: "result-box" }, [
+            h("p", { className: "block-label", text: "Latest report" }),
+            goal.result
+              ? h("p", { className: "plain-text", text: goal.result })
+              : h("p", { className: "result-empty", text: emptyResultCopy(goal, nextInfo) })
+          ]));
+        }
+
+        if (goal.history.length > 0) {
+          parts.push(h("details", {
+            className: "history-box",
+            open: openHistoryIds.has(goal.id),
+            on: {
+              toggle: function (ev) {
+                if (ev.currentTarget.open) openHistoryIds.add(goal.id);
+                else openHistoryIds.delete(goal.id);
+              }
+            }
+          }, [
+            h("summary", {
+              "data-focus-goal": goal.id,
+              "data-focus-key": "history",
+              text: "History (" + goal.history.length + ")"
+            }),
+            h("ul", { className: "history-list" }, sortHistory(goal.history).map(function (entry) {
+              const ht = formatTimestamp(entry.time) || {};
+              return h("li", { className: "history-item" }, [
+                h("time", {
+                  className: "history-time",
+                  datetime: entry.time || undefined,
+                  title: ht.full || undefined,
+                  text: ht.full || entry.time || "Unknown time"
+                }),
+                h("p", { className: "plain-text", text: entry.text })
+              ]);
+            }))
+          ]));
+        }
+
+        return parts;
+      }
+
+      function buildCardActions(goal) {
+        const busyAction = busyGoals.get(goal.id) || "";
+        const isBusy = Boolean(busyAction);
+        const canDownload = hasDownloadableReport(goal);
+
+        const leftButtons = [
+          h("button", {
+            type: "button",
+            className: "btn btn-sm",
+            disabled: isBusy || goal.state === "running",
+            "data-action": "run",
+            "data-focus-goal": goal.id,
+            "data-focus-key": "run",
+            text: busyAction === "run" ? "Starting…" : (goal.state === "running" ? "Running…" : "Run now"),
+            on: { click: function () { runGoalAction(goal.id, "run"); } }
+          })
+        ];
+
+        if (goal.state !== "completed") {
+          const toggleAction = goal.state === "paused" ? "resume" : "pause";
+          const toggleLabel = busyAction === "pause" ? "Pausing…"
+            : busyAction === "resume" ? "Resuming…"
+            : (toggleAction === "resume" ? "Resume" : "Pause");
+          leftButtons.push(h("button", {
+            type: "button",
+            className: "btn btn-sm",
+            disabled: isBusy,
+            "data-action": toggleAction,
+            "data-focus-goal": goal.id,
+            "data-focus-key": "toggle",
+            text: toggleLabel,
+            on: { click: function () { runGoalAction(goal.id, toggleAction); } }
+          }));
+        }
+
+        leftButtons.push(h("button", {
+          type: "button",
+          className: "btn btn-ghost btn-sm",
+          disabled: !canDownload,
+          title: canDownload ? "Download report as Markdown" : "No report available yet",
+          "data-action": "download",
+          "data-focus-goal": goal.id,
+          "data-focus-key": "download",
+          text: "Download .md",
+          on: { click: function () { downloadGoalMarkdown(goal); } }
+        }));
 
         const rightActions = pendingDeleteId === goal.id
           ? [
               h("span", { className: "confirm-prompt", text: "Delete permanently?" }),
               h("button", {
-                type: "button", className: "btn btn-danger btn-sm", disabled: isBusy,
-                "data-focus-goal": goal.id, "data-focus-key": "confirm-delete",
+                type: "button",
+                className: "btn btn-danger btn-sm",
+                disabled: isBusy,
+                "data-action": "confirm-delete",
+                "data-focus-goal": goal.id,
+                "data-focus-key": "confirm-delete",
                 text: busyAction === "delete" ? "Deleting…" : "Confirm delete",
                 on: { click: function () { runGoalAction(goal.id, "delete"); } }
               }),
               h("button", {
-                type: "button", className: "btn btn-ghost btn-sm", disabled: isBusy,
-                "data-focus-goal": goal.id, "data-focus-key": "cancel-delete", text: "Cancel",
+                type: "button",
+                className: "btn btn-ghost btn-sm",
+                disabled: isBusy,
+                "data-action": "cancel-delete",
+                "data-focus-goal": goal.id,
+                "data-focus-key": "cancel-delete",
+                text: "Cancel",
                 on: { click: function () { pendingDeleteId = null; renderConsole({ goalId: goal.id, key: "delete" }); } }
               })
             ]
           : [
               h("button", {
-                type: "button", className: "btn btn-danger-outline btn-sm", disabled: isBusy,
-                "data-focus-goal": goal.id, "data-focus-key": "delete", text: "Delete",
+                type: "button",
+                className: "btn btn-danger-outline btn-sm",
+                disabled: isBusy,
+                "data-action": "delete",
+                "data-focus-goal": goal.id,
+                "data-focus-key": "delete",
+                text: "Delete",
                 on: { click: function () { pendingDeleteId = goal.id; renderConsole({ goalId: goal.id, key: "confirm-delete" }); } }
               })
             ];
 
-        return h("article", { className: "goal-card", "data-goal-id": goal.id }, [
-          h("div", { className: "goal-head" }, [
-            h("div", { className: "goal-title-wrap" }, [
-              h("h3", { className: "goal-title", text: goal.goal || "(Untitled responsibility)" }),
-              h("div", { className: "meta-row" }, [
-                h("span", { text: formatInterval(goal.interval) }),
-                goal.device ? h("span", { className: "meta-grant", text: "Paired files allowed" }) : null,
-                nextInfo ? h("time", { className: "meta-next", datetime: goal.next || undefined, title: nextInfo.full || undefined, text: "Next review " + nextInfo.label }) : null,
-                h("time", { datetime: goal.updated || undefined, title: updated.full || undefined, text: "Updated " + updated.label }),
-                urlNode
-              ])
-            ]),
-            h("span", { className: "badge badge--" + stateClass }, [
-              h("span", { className: "badge-dot", "aria-hidden": "true" }),
-              goal.state
-            ])
-          ]),
-          waitNode,
-          goal.error ? h("div", { className: "error-box", role: "alert" }, [
-            h("p", { className: "block-label", text: "Last error" }),
-            h("p", { className: "plain-text", text: goal.error })
-          ]) : null,
-          h("div", { className: "result-box" }, [
-            h("p", { className: "block-label", text: "Latest result" }),
-            goal.result
-              ? h("p", { className: "plain-text", text: goal.result })
-              : h("p", { className: "result-empty", text: emptyResultCopy(goal, nextInfo) })
-          ]),
-          historyNode,
-          h("div", { className: "card-actions" }, [
-            h("div", { className: "action-group" }, [
-              h("button", {
-                type: "button", className: "btn btn-sm", disabled: isBusy || goal.state === "running",
-                "data-focus-goal": goal.id, "data-focus-key": "run",
-                text: busyAction === "run" ? "Starting…" : (goal.state === "running" ? "Running…" : "Run now"),
-                on: { click: function () { runGoalAction(goal.id, "run"); } }
-              }),
-              h("button", {
-                type: "button", className: "btn btn-sm", disabled: isBusy,
-                "data-focus-goal": goal.id, "data-focus-key": "toggle", text: toggleLabel,
-                on: { click: function () { runGoalAction(goal.id, toggleAction); } }
-              })
-            ]),
-            h("div", { className: "confirm-group" }, rightActions)
-          ])
+        return h("div", { className: "card-actions" }, [
+          h("div", { className: "action-group" }, leftButtons),
+          h("div", { className: "confirm-group" }, rightActions)
         ]);
       }
 
-      function renderConsole(explicitFocus) {
-        const focusTarget = explicitFocus || captureFocus();
-        renderFilters();
-        const visible = activeFilter === "all" ? goals : goals.filter(function (g) { return g.state === activeFilter; });
-        let nodes;
-        if (goals.length === 0) {
-          nodes = [h("div", { className: "empty-card" }, [
-            h("h2", { text: "No responsibilities yet" }),
-            h("p", { text: "Add a responsibility to watch a page or paired files and record updates." }),
-            h("button", { type: "button", className: "btn btn-primary btn-sm", text: "Create first responsibility", on: { click: function () { el.goalText.focus(); } } })
-          ])];
-        } else if (visible.length === 0) {
-          nodes = [h("div", { className: "empty-card" }, [
-            h("h2", { text: "No " + activeFilter + " responsibilities" }),
-            h("p", { text: "No responsibilities have this status." }),
-            h("button", { type: "button", className: "btn btn-primary btn-sm", text: "Show all responsibilities", on: { click: function () { activeFilter = "all"; renderConsole(); } } })
-          ])];
-        } else {
-          nodes = visible.map(renderGoalCard);
-        }
-        el.goalsContainer.replaceChildren.apply(el.goalsContainer, nodes);
-        lastSignature = computeRenderSignature(goals);
-        restoreFocus(focusTarget);
+      function createCardRecord(goal) {
+        const goalId = goal.id;
+        const headerSlot = h("div", { className: "card-header-slot" });
+        const bodySlot = h("div", { className: "card-body" });
+        const actionsSlot = h("div", { className: "card-actions-slot" });
+
+        const followupErrorNode = h("p", { className: "followup-error", role: "alert", hidden: true });
+        const inputId = "followup-input-" + goalId.replace(/[^a-zA-Z0-9_-]/g, "_");
+        const followupInput = h("textarea", {
+          id: inputId,
+          className: "followup-input",
+          rows: 1,
+          "data-goal-id": goalId,
+          "aria-label": "Follow up on this item",
+          placeholder: goal.state === "completed" ? "Ask a follow-up to continue…" : "Send a follow-up or steer this goal…"
+        });
+        followupInput.value = followupDrafts.get(goalId) || "";
+
+        const followupDictateBtn = h("button", {
+          type: "button",
+          className: "btn btn-ghost btn-xs followup-dictate-btn",
+          "data-goal-id": goalId,
+          "aria-pressed": "false",
+          hidden: !getSpeechRecognitionCtor(),
+          text: "Dictate"
+        });
+
+        const followupSubmitBtn = h("button", {
+          type: "submit",
+          className: "btn btn-primary btn-sm followup-submit-btn",
+          "data-goal-id": goalId,
+          text: "Send"
+        });
+
+        const followupForm = h("form", {
+          className: "followup-form",
+          "data-goal-id": goalId,
+          autocomplete: "off",
+          novalidate: "novalidate"
+        }, [
+          followupErrorNode,
+          h("div", { className: "followup-row" }, [
+            followupInput,
+            h("div", { className: "followup-controls" }, [
+              followupDictateBtn,
+              followupSubmitBtn
+            ])
+          ])
+        ]);
+
+        followupInput.addEventListener("input", function () {
+          followupDrafts.set(goalId, followupInput.value);
+          if (followupErrors.has(goalId)) {
+            followupErrors.delete(goalId);
+            followupErrorNode.hidden = true;
+            followupErrorNode.textContent = "";
+          }
+        });
+
+        followupInput.addEventListener("keydown", function (ev) {
+          if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
+            ev.preventDefault();
+            submitFollowup(goalId);
+          }
+        });
+
+        followupDictateBtn.addEventListener("click", function () {
+          requestDictation({
+            input: followupInput,
+            btn: followupDictateBtn,
+            onDraftChange: function (val) { followupDrafts.set(goalId, val); }
+          });
+        });
+
+        followupForm.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          submitFollowup(goalId);
+        });
+
+        const card = h("article", { className: "goal-card", "data-goal-id": goalId }, [
+          headerSlot,
+          bodySlot,
+          followupForm,
+          actionsSlot
+        ]);
+
+        return {
+          id: goalId,
+          card: card,
+          headerSlot: headerSlot,
+          bodySlot: bodySlot,
+          actionsSlot: actionsSlot,
+          followupForm: followupForm,
+          followupInput: followupInput,
+          followupSubmitBtn: followupSubmitBtn,
+          followupDictateBtn: followupDictateBtn,
+          followupErrorNode: followupErrorNode,
+          lastSig: ""
+        };
       }
 
+      function updateCardRecord(rec, goal, explicitFocus) {
+        const sig = computeCardServerSignature(goal);
+        const busyAction = busyGoals.get(goal.id) || "";
+        const isDeletingOrSending = busyAction === "delete" || busyAction === "message";
+
+        // Update follow-up button/error state without ever touching followupInput.value or focus
+        rec.followupSubmitBtn.disabled = isDeletingOrSending;
+        rec.followupSubmitBtn.textContent = busyAction === "message" ? "Sending…" : "Send";
+        rec.followupDictateBtn.hidden = !getSpeechRecognitionCtor();
+        rec.followupDictateBtn.disabled = isDeletingOrSending;
+        rec.followupInput.placeholder = goal.state === "completed"
+          ? "Ask a follow-up to continue…"
+          : "Send a follow-up or steer this goal…";
+
+        const errText = followupErrors.get(goal.id) || "";
+        if (errText) {
+          rec.followupErrorNode.textContent = errText;
+          rec.followupErrorNode.hidden = false;
+        } else {
+          rec.followupErrorNode.textContent = "";
+          rec.followupErrorNode.hidden = true;
+        }
+
+        if (sig === rec.lastSig && !(explicitFocus && explicitFocus.goalId === goal.id)) {
+          return;
+        }
+
+        // Capture focus ONLY if it was inside one of the replaced server slots (never the follow-up input)
+        let slotFocusKey = null;
+        const activeEl = document.activeElement;
+        if (explicitFocus && explicitFocus.goalId === goal.id) {
+          slotFocusKey = explicitFocus.key;
+        } else if (
+          activeEl &&
+          (rec.headerSlot.contains(activeEl) || rec.bodySlot.contains(activeEl) || rec.actionsSlot.contains(activeEl))
+        ) {
+          slotFocusKey = activeEl.getAttribute("data-focus-key");
+        }
+
+        rec.headerSlot.replaceChildren(buildCardHeader(goal));
+        const bodyParts = buildCardBody(goal);
+        rec.bodySlot.replaceChildren.apply(rec.bodySlot, bodyParts);
+        rec.actionsSlot.replaceChildren(buildCardActions(goal));
+        rec.lastSig = sig;
+
+        if (slotFocusKey) {
+          const target = rec.card.querySelector('[data-focus-key="' + slotFocusKey.replace(/"/g, "") + '"]');
+          if (target && !target.disabled) target.focus();
+        }
+      }
+
+      function reconcileCardNodes(visibleCards) {
+        const container = el.goalsContainer;
+        const keepSet = new Set(visibleCards);
+
+        // Remove stale cards or empty-state placeholders
+        Array.from(container.children).forEach(function (child) {
+          if (!keepSet.has(child)) container.removeChild(child);
+        });
+
+        // If focus is inside one of the visible cards, arrange siblings around it so it is never moved/blurred.
+        const activeEl = document.activeElement;
+        const focusedCard = activeEl && container.contains(activeEl) ? activeEl.closest(".goal-card") : null;
+        const focusedIdx = focusedCard ? visibleCards.indexOf(focusedCard) : -1;
+
+        if (focusedIdx !== -1 && container.contains(focusedCard)) {
+          for (let i = focusedIdx - 1; i >= 0; i -= 1) {
+            const card = visibleCards[i];
+            const nextExpected = visibleCards[i + 1];
+            if (card.nextElementSibling !== nextExpected) {
+              container.insertBefore(card, nextExpected);
+            }
+          }
+          for (let i = focusedIdx + 1; i < visibleCards.length; i += 1) {
+            const card = visibleCards[i];
+            const prevExpected = visibleCards[i - 1];
+            if (card.previousElementSibling !== prevExpected) {
+              container.insertBefore(card, prevExpected.nextElementSibling);
+            }
+          }
+          return;
+        }
+
+        for (let i = 0; i < visibleCards.length; i += 1) {
+          const card = visibleCards[i];
+          const currentAtIdx = container.children[i];
+          if (currentAtIdx !== card) {
+            container.insertBefore(card, currentAtIdx || null);
+          }
+        }
+      }
+
+      function renderConsole(explicitFocus) {
+        renderFilters();
+        const visible = activeFilter === "all"
+          ? goals
+          : goals.filter(function (g) { return g.state === activeFilter; });
+
+        if (goals.length === 0) {
+          el.goalsContainer.replaceChildren(h("div", { className: "empty-card" }, [
+            h("h2", { text: "No conversations or responsibilities yet" }),
+            h("p", { text: "Ask a one-time question or schedule a recurring responsibility to watch pages, browser tabs, or paired files." }),
+            h("button", {
+              type: "button",
+              className: "btn btn-primary btn-sm",
+              text: "Ask your first question",
+              on: { click: function () { el.goalText.focus(); } }
+            })
+          ]));
+          return;
+        }
+
+        if (visible.length === 0) {
+          el.goalsContainer.replaceChildren(h("div", { className: "empty-card" }, [
+            h("h2", { text: "No " + activeFilter + " items" }),
+            h("p", { text: "Nothing matches this filter right now." }),
+            h("button", {
+              type: "button",
+              className: "btn btn-primary btn-sm",
+              text: "Show all",
+              on: { click: function () { activeFilter = "all"; renderConsole(); } }
+            })
+          ]));
+          return;
+        }
+
+        const visibleCards = visible.map(function (goal) {
+          let rec = cardRegistry.get(goal.id);
+          if (!rec) {
+            rec = createCardRecord(goal);
+            cardRegistry.set(goal.id, rec);
+          }
+          updateCardRecord(rec, goal, explicitFocus);
+          return rec.card;
+        });
+
+        reconcileCardNodes(visibleCards);
+      }
+
+      // --- Actions: Goal lifecycle, follow-up, global pause, profile ---
       async function runGoalAction(id, action) {
         if (!sessionToken || !id || busyGoals.has(id)) return;
         const signal = sessionController ? sessionController.signal : undefined;
@@ -1023,8 +2270,12 @@
           if (action === "delete") {
             pendingDeleteId = null;
             openHistoryIds.delete(id);
+            followupDrafts.delete(id);
+            followupErrors.delete(id);
+            cardRegistry.delete(id);
+            seenReportFingerprints.delete(id);
             applyGoals(goals.filter(function (g) { return g.id !== id; }), true);
-            announce("Responsibility deleted.");
+            announce("Item deleted.");
           } else {
             if (updated && typeof updated === "object" && typeof updated.id === "string" && updated.id) {
               const norm = normalizeGoal(updated);
@@ -1032,7 +2283,7 @@
             } else {
               renderConsole();
             }
-            announce(action === "pause" ? "Responsibility paused." : action === "resume" ? "Responsibility resumed." : "Review requested.");
+            announce(action === "pause" ? "Paused." : action === "resume" ? "Resumed." : "Review requested.");
           }
           shouldRefresh = true;
         } catch (err) {
@@ -1051,10 +2302,153 @@
           }
         }
         if (shouldRefresh && sessionToken) {
-          await refreshGoals({ background: false, forceRender: true });
+          await refreshAll({ background: false, forceRender: true });
         }
       }
 
+      async function submitFollowup(id) {
+        if (!sessionToken || !id || busyGoals.has(id)) return;
+        const rec = cardRegistry.get(id);
+        const raw = rec ? rec.followupInput.value : (followupDrafts.get(id) || "");
+        const text = raw.trim();
+        if (!text) {
+          followupErrors.set(id, "Enter a follow-up message before sending.");
+          renderConsole();
+          if (rec) rec.followupInput.focus();
+          return;
+        }
+        if (utf8ByteLength(text) > MAX_TEXT_BYTES) {
+          followupErrors.set(id, "Follow-up exceeds " + MAX_TEXT_BYTES + " bytes.");
+          renderConsole();
+          if (rec) rec.followupInput.focus();
+          return;
+        }
+
+        const signal = sessionController ? sessionController.signal : undefined;
+        followupErrors.delete(id);
+        busyGoals.set(id, "message");
+        showBanner(el.consoleBanner, "");
+        renderConsole();
+        let shouldRefresh = false;
+        try {
+          const updated = await apiRequest("/api/goals/" + encodeURIComponent(id) + "/message", {
+            method: "POST",
+            json: { text: text },
+            signal: signal
+          });
+          if (!sessionToken || (signal && signal.aborted)) return;
+          busyGoals.delete(id);
+          followupDrafts.delete(id);
+          followupErrors.delete(id);
+          if (rec) rec.followupInput.value = "";
+          if (updated && typeof updated === "object" && typeof updated.id === "string" && updated.id) {
+            const norm = normalizeGoal(updated);
+            applyGoals(goals.map(function (g) { return g.id === norm.id ? norm : g; }), true);
+          } else {
+            renderConsole();
+          }
+          announce("Follow-up sent.");
+          shouldRefresh = true;
+        } catch (err) {
+          busyGoals.delete(id);
+          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (err && err.status === 401) {
+            handleUnauthorized("Owner token rejected. Sign in again to continue.");
+            return;
+          }
+          followupErrors.set(id, err && err.message ? err.message : "Could not send follow-up.");
+          renderConsole();
+        } finally {
+          if (busyGoals.has(id)) {
+            busyGoals.delete(id);
+            if (sessionToken) renderConsole();
+          }
+        }
+        if (shouldRefresh && sessionToken) {
+          await refreshAll({ background: false, forceRender: true });
+        }
+      }
+
+      async function toggleGlobalPause(nextPaused) {
+        if (!sessionToken || globalPauseInFlight) return;
+        const signal = sessionController ? sessionController.signal : undefined;
+        globalPauseInFlight = true;
+        el.globalPauseBtn.disabled = true;
+        el.globalResumeInlineBtn.disabled = true;
+        el.globalPauseBtn.textContent = nextPaused ? "Pausing…" : "Resuming…";
+        showBanner(el.consoleBanner, "");
+        try {
+          const updated = await apiRequest("/api/settings", {
+            method: "POST",
+            json: { paused: Boolean(nextPaused) },
+            signal: signal
+          });
+          if (!sessionToken || (signal && signal.aborted)) return;
+          globalPauseInFlight = false;
+          applySettingsToUI(updated);
+          announce(serverSettings.paused ? "All work paused." : "Work resumed.");
+          await refreshAll({ background: false, forceRender: true });
+        } catch (err) {
+          globalPauseInFlight = false;
+          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (err && err.status === 401) {
+            handleUnauthorized("Owner token rejected. Sign in again to continue.");
+            return;
+          }
+          applySettingsToUI(serverSettings);
+          showBanner(el.consoleBanner, err && err.message ? err.message : "Could not update global pause state.", "error");
+        } finally {
+          if (globalPauseInFlight) {
+            globalPauseInFlight = false;
+            if (sessionToken) applySettingsToUI(serverSettings);
+          }
+        }
+      }
+
+      async function saveProfileValue(nextProfile, opts) {
+        if (!sessionToken || profileInFlight) return;
+        const isClear = Boolean(opts && opts.isClear);
+        if (utf8ByteLength(nextProfile) > MAX_TEXT_BYTES) {
+          showBanner(el.profileError, "Profile exceeds " + MAX_TEXT_BYTES + " bytes.", "error");
+          el.profileInput.focus();
+          return;
+        }
+        const signal = sessionController ? sessionController.signal : undefined;
+        profileInFlight = true;
+        el.profileSaveBtn.disabled = true;
+        el.profileClearBtn.disabled = true;
+        el.profileSaveBtn.textContent = isClear ? "Save profile" : "Saving…";
+        el.profileClearBtn.textContent = isClear ? "Clearing…" : "Clear";
+        showBanner(el.profileError, "");
+        try {
+          const updated = await apiRequest("/api/settings", {
+            method: "POST",
+            json: { profile: nextProfile },
+            signal: signal
+          });
+          if (!sessionToken || (signal && signal.aborted)) return;
+          profileInFlight = false;
+          profileDirty = false;
+          el.profileSaveBtn.textContent = "Save profile";
+          el.profileClearBtn.textContent = "Clear";
+          applySettingsToUI(updated, { forceProfileSync: true });
+          updateProfileMeta(isClear ? "Cleared" : "Saved", "saved");
+          announce(isClear ? "Standing profile cleared." : "Standing profile saved.");
+        } catch (err) {
+          profileInFlight = false;
+          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (err && err.status === 401) {
+            handleUnauthorized("Owner token rejected. Sign in again to continue.");
+            return;
+          }
+          el.profileSaveBtn.textContent = "Save profile";
+          el.profileClearBtn.textContent = "Clear";
+          showBanner(el.profileError, err && err.message ? err.message : "Could not update profile.", "error");
+          updateProfileMeta();
+        }
+      }
+
+      // --- Interval helpers ---
       function computeIntervalSeconds() {
         const raw = el.intervalValue.value.trim();
         const unit = Number(el.intervalUnit.value);
@@ -1088,6 +2482,7 @@
         updateIntervalHint();
       }
 
+      // --- Event wiring ---
       el.toggleTokenBtn.addEventListener("click", function () {
         const showing = el.tokenInput.type === "text";
         el.tokenInput.type = showing ? "password" : "text";
@@ -1113,12 +2508,16 @@
         el.connectBtn.textContent = "Connecting…";
         showBanner(el.authBanner, "");
         try {
-          const data = await apiRequest("/api/goals", { token: candidate, signal: controller.signal });
+          const results = await Promise.all([
+            apiRequest("/api/goals", { token: candidate, signal: controller.signal }),
+            fetchSettingsSafe({ token: candidate, signal: controller.signal })
+          ]);
           if (controller.signal.aborted) return;
           sessionToken = candidate;
           sessionController = new AbortController();
           enterConsoleView();
-          applyGoals(Array.isArray(data) ? data.map(normalizeGoal) : [], true);
+          applySettingsToUI(results[1], { forceProfileSync: true });
+          applyGoals(Array.isArray(results[0]) ? results[0].map(normalizeGoal) : [], true);
           lastSyncedAt = new Date();
           updateSyncStatus();
           scheduleNextPoll();
@@ -1143,7 +2542,7 @@
       });
 
       el.refreshBtn.addEventListener("click", function () {
-        if (!el.refreshBtn.disabled) refreshGoals({ background: false });
+        if (!el.refreshBtn.disabled) refreshAll({ background: false });
       });
 
       el.logoutBtn.addEventListener("click", function () {
@@ -1151,15 +2550,92 @@
         announce("Signed out.");
       });
 
+      el.globalPauseBtn.addEventListener("click", function () {
+        toggleGlobalPause(!serverSettings.paused);
+      });
+
+      el.globalResumeInlineBtn.addEventListener("click", function () {
+        toggleGlobalPause(false);
+      });
+
+      el.notifyBtn.addEventListener("click", async function () {
+        if (!hasNotificationApi()) return;
+        if (notificationsEnabled) {
+          notificationsEnabled = false;
+          updateNotifyButton();
+          announce("Report notifications turned off.");
+          return;
+        }
+        const currentPerm = window.Notification.permission;
+        if (currentPerm === "granted") {
+          notificationsEnabled = true;
+          updateNotifyButton();
+          announce("Report notifications enabled while this tab is open.");
+          return;
+        }
+        if (currentPerm === "denied") {
+          showBanner(el.consoleBanner, "Browser notifications are blocked for this site. Allow them in browser settings to enable alerts.", "info");
+          updateNotifyButton();
+          return;
+        }
+        try {
+          const perm = await window.Notification.requestPermission();
+          if (!sessionToken) return;
+          if (perm === "granted") {
+            notificationsEnabled = true;
+            showBanner(el.consoleBanner, "");
+            announce("Report notifications enabled while this tab is open.");
+          } else {
+            notificationsEnabled = false;
+            showBanner(el.consoleBanner, "Notification permission was not granted.", "info");
+          }
+        } catch (_) {
+          notificationsEnabled = false;
+        }
+        updateNotifyButton();
+      });
+
+      el.modeOnceBtn.addEventListener("click", function () { setComposerMode("once"); });
+      el.modeScheduledBtn.addEventListener("click", function () { setComposerMode("scheduled"); });
+
+      el.dictateGoalBtn.addEventListener("click", function () {
+        requestDictation({ input: el.goalText, btn: el.dictateGoalBtn });
+      });
+
+      el.dictationCancelBtn.addEventListener("click", function () {
+        closeDictationDisclosure(true);
+      });
+
+      el.dictationAcceptBtn.addEventListener("click", function () {
+        dictationDisclosureAccepted = true;
+        const target = pendingDictationTarget;
+        closeDictationDisclosure(false);
+        if (target) beginDictation(target);
+      });
+
+      el.dictationDisclosure.addEventListener("click", function (ev) {
+        if (ev.target === el.dictationDisclosure) {
+          closeDictationDisclosure(true);
+        }
+      });
+
       el.createForm.addEventListener("submit", async function (ev) {
         ev.preventDefault();
         if (!sessionToken || createInFlight) return;
+        const isOnce = composerMode === "once";
         const goalText = el.goalText.value.trim();
         const rawUrl = el.goalUrl.value.trim();
-        const allowDevice = Boolean(el.goalDevice.checked);
-        const interval = computeIntervalSeconds();
+        const allowBrowser = serverSettings.browser && Boolean(el.goalBrowser.checked);
+        const allowDevice = serverSettings.device && Boolean(el.goalDevice.checked);
+        const interval = isOnce ? 0 : computeIntervalSeconds();
+
         if (!goalText) {
-          showBanner(el.formError, "Describe the goal before adding it.", "error");
+          showBanner(el.formError, isOnce ? "Enter a question before sending." : "Describe the goal before adding it.", "error");
+          el.goalText.focus();
+          return;
+        }
+        if (utf8ByteLength(goalText) > MAX_TEXT_BYTES) {
+          showBanner(el.formError, "Input exceeds " + MAX_TEXT_BYTES + " bytes.", "error");
           el.goalText.focus();
           return;
         }
@@ -1168,46 +2644,80 @@
           el.goalUrl.focus();
           return;
         }
-        if (!Number.isInteger(interval) || interval < MIN_INTERVAL || interval > MAX_INTERVAL) {
+        if (!isOnce && (!Number.isInteger(interval) || interval < MIN_INTERVAL || interval > MAX_INTERVAL)) {
           showBanner(el.formError, "Review interval must be between 1 minute and 7 days.", "error");
           el.intervalValue.focus();
           return;
         }
-        const payload = { goal: goalText, interval: interval, device: allowDevice };
+
+        const payload = {
+          goal: goalText,
+          once: isOnce,
+          interval: interval,
+          browser: allowBrowser,
+          open_page: Boolean(allowBrowser && isOnce && rawUrl && el.openPage.checked),
+          device: allowDevice
+        };
         if (rawUrl) payload.url = rawUrl;
 
         const signal = sessionController ? sessionController.signal : undefined;
         createInFlight = true;
         el.createBtn.disabled = true;
-        el.createBtn.textContent = "Adding…";
+        el.createBtn.textContent = isOnce ? "Sending…" : "Adding…";
         showBanner(el.formError, "");
         try {
           const created = await apiRequest("/api/goals", { method: "POST", json: payload, signal: signal });
           if (!sessionToken || (signal && signal.aborted)) return;
           el.goalText.value = "";
           el.goalUrl.value = "";
+          el.goalBrowser.checked = false;
+          updateOpenPage();
           el.goalDevice.checked = false;
           activeFilter = "all";
           if (created && typeof created === "object" && typeof created.id === "string" && created.id) {
             const norm = normalizeGoal(created);
             applyGoals(goals.filter(function (g) { return g.id !== norm.id; }).concat([norm]), true);
           }
-          announce("Responsibility added.");
-          await refreshGoals({ background: false, forceRender: true });
+          announce(isOnce ? "Question sent." : "Responsibility added.");
+          await refreshAll({ background: false, forceRender: true });
         } catch (err) {
           if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
           if (err && err.status === 401) {
             handleUnauthorized("Owner token rejected. Sign in again to continue.");
             return;
           }
-          showBanner(el.formError, err && err.message ? err.message : "Could not add responsibility.", "error");
+          showBanner(el.formError, err && err.message ? err.message : "Could not create request.", "error");
         } finally {
           if (!signal || !signal.aborted) {
             createInFlight = false;
             el.createBtn.disabled = false;
-            el.createBtn.textContent = "Add responsibility";
+            el.createBtn.textContent = composerMode === "once" ? "Ask" : "Add responsibility";
           }
         }
+      });
+
+      el.profileInput.addEventListener("input", function () {
+        profileDirty = el.profileInput.value !== serverSettings.profile;
+        showBanner(el.profileError, "");
+        updateProfileMeta();
+      });
+
+      el.profileForm.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        saveProfileValue(el.profileInput.value, { isClear: false });
+      });
+
+      el.profileClearBtn.addEventListener("click", function () {
+        if (profileInFlight) return;
+        if (serverSettings.profile === "" && el.profileInput.value !== "") {
+          el.profileInput.value = "";
+          profileDirty = false;
+          showBanner(el.profileError, "");
+          updateProfileMeta("Empty");
+          announce("Profile draft cleared.");
+          return;
+        }
+        saveProfileValue("", { isClear: true });
       });
 
       el.intervalValue.addEventListener("input", updateIntervalHint);
@@ -1220,7 +2730,13 @@
       });
 
       document.addEventListener("keydown", function (ev) {
-        if (ev.key === "Escape" && pendingDeleteId) {
+        if (ev.key !== "Escape") return;
+        if (!el.dictationDisclosure.hidden) {
+          ev.preventDefault();
+          closeDictationDisclosure(true);
+          return;
+        }
+        if (pendingDeleteId) {
           const targetId = pendingDeleteId;
           pendingDeleteId = null;
           renderConsole({ goalId: targetId, key: "delete" });
@@ -1230,7 +2746,7 @@
       document.addEventListener("visibilitychange", function () {
         if (!sessionToken) return;
         if (document.hidden) stopPolling();
-        else refreshGoals({ background: true });
+        else refreshAll({ background: true });
       });
 
       window.addEventListener("pagehide", function () {
@@ -1243,7 +2759,9 @@
         }
       });
 
+      setComposerMode("once");
       updateIntervalHint();
+      updateNotifyButton();
       el.tokenInput.focus();
     })();
   </script>

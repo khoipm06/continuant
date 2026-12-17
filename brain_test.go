@@ -730,3 +730,45 @@ func TestPlannerRetryRespectsAvailableActions(t *testing.T) {
 		t.Fatalf("retry got %+v %v in %d attempts", d, err, attempts.Load())
 	}
 }
+
+func TestDirectReplyAndPersonalContext(t *testing.T) {
+	var request brainChatRequest
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Error(err)
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"action\":\"read\",\"text\":\"other.txt\"}"}}]}`))
+	}))
+	defer api.Close()
+	t.Setenv("CONTINUANT_BASE_URL", api.URL+"/v1")
+	t.Setenv("CONTINUANT_MODEL", "chat")
+	t.Setenv("CONTINUANT_THINKING", "false")
+	t.Setenv("CONTINUANT_API_KEY", "")
+	d, err := decide(context.Background(), "Translate the last answer", "Source facts", "", plannerTools{Once: true, Browse: true, Profile: "Use French.", Messages: "The room is green."})
+	if err != nil || d.Action != "report" || !strings.Contains(d.Text, "other.txt") {
+		t.Fatalf("direct content was not inert: %+v %v", d, err)
+	}
+	if request.ResponseFormat != nil || len(request.Messages) != 2 {
+		t.Fatal("unexpected action mode")
+	}
+	if enabled, ok := request.Template["enable_thinking"]; !ok || enabled {
+		t.Fatal("missing configured template option")
+	}
+	prompt := request.Messages[1].Content
+	for _, part := range []string{"Use French.", "The room is green.", "Translate the last answer", "Source facts"} {
+		if !strings.Contains(prompt, part) {
+			t.Errorf("missing %q", part)
+		}
+	}
+	if strings.Contains(prompt, "Allowed actions now") {
+		t.Fatal("inappropriate tool grant")
+	}
+	if _, err := (plannerTools{Once: true, Read: true}).parse(`{"action":"wait","text":""}`); err == nil {
+		t.Fatal("one-time question silently discarded")
+	}
+	t.Setenv("CONTINUANT_THINKING", "")
+	cfg, err := brainLoadConfig()
+	if err != nil || cfg.thinking != nil {
+		t.Fatal("unexpected default template override")
+	}
+}

@@ -722,6 +722,7 @@ func TestDeviceSecretContentScreeningAndBoundary(t *testing.T) {
 		{name: "meeting-notes.txt", secret: deviceTestToken},
 		{name: "journal-entry.md", secret: string(deviceTestPEM())},
 		{name: "setup-notes.txt", secret: "CONTINUANT_API_KEY=example-value"},
+		{name: "access-notes.md", secret: "CONTINUANT_BROWSER_TOKEN=example-browser-value"},
 		{name: "deploy-notes.txt", secret: "export CONTINUANT_TOKEN=example-owner-value"},
 		{name: "infra-notes.md", secret: "AWS_SECRET_ACCESS_KEY=not-a-real-secret-value"},
 	}

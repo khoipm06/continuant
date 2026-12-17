@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -33,19 +34,31 @@ type ServerConfig struct {
 	Now           func() time.Time
 	Decide        func(ctx context.Context, goal, evidence, previous string, tools plannerTools) (Decision, error)
 	FetchPage     func(ctx context.Context, raw string) (string, error)
+	ReadBrowser   func(ctx context.Context, query, openURL string) (string, error)
+	HandleBrowser func(w http.ResponseWriter, r *http.Request)
+}
+
+type SettingsView struct {
+	Profile string `json:"profile"`
+	Paused  bool   `json:"paused"`
+	Browser bool   `json:"browser"`
+	Device  bool   `json:"device"`
+	Model   string `json:"model"`
 }
 
 type Server struct {
-	store         *Store
-	ownerToken    string
-	deviceToken   string
-	uiHTML        []byte
-	jobLease      time.Duration
-	stepTimeout   time.Duration
-	reviewTimeout time.Duration
-	now           func() time.Time
-	decideFn      func(ctx context.Context, goal, evidence, previous string, tools plannerTools) (Decision, error)
-	fetchPageFn   func(ctx context.Context, raw string) (string, error)
+	store           *Store
+	ownerToken      string
+	deviceToken     string
+	uiHTML          []byte
+	jobLease        time.Duration
+	stepTimeout     time.Duration
+	reviewTimeout   time.Duration
+	now             func() time.Time
+	decideFn        func(ctx context.Context, goal, evidence, previous string, tools plannerTools) (Decision, error)
+	fetchPageFn     func(ctx context.Context, raw string) (string, error)
+	readBrowserFn   func(ctx context.Context, query, openURL string) (string, error)
+	handleBrowserFn func(w http.ResponseWriter, r *http.Request)
 
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -75,6 +88,11 @@ func validateServerTokens(ownerToken, deviceToken string) error {
 		}
 		if coordTokensEqual(ownerToken, deviceToken) {
 			return errors.New("CONTINUANT_DEVICE_TOKEN must be distinct from CONTINUANT_TOKEN")
+		}
+	}
+	if browserToken := os.Getenv("CONTINUANT_BROWSER_TOKEN"); browserToken != "" {
+		if err := browserValidateToken(browserToken, ownerToken, deviceToken); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -118,26 +136,47 @@ func newServer(store *Store, cfg ServerConfig) (*Server, error) {
 	if fetchPageFn == nil {
 		fetchPageFn = fetchPage
 	}
+	readBrowserFn := cfg.ReadBrowser
+	if readBrowserFn == nil {
+		readBrowserFn = readBrowser
+	}
+	handleBrowserFn := cfg.HandleBrowser
+	if handleBrowserFn == nil {
+		handleBrowserFn = handleBrowser
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Server{
-		store:         store,
-		ownerToken:    cfg.OwnerToken,
-		deviceToken:   cfg.DeviceToken,
-		uiHTML:        cfg.UIHTML,
-		jobLease:      jobLease,
-		stepTimeout:   stepTimeout,
-		reviewTimeout: reviewTimeout,
-		now:           nowFn,
-		decideFn:      decideFn,
-		fetchPageFn:   fetchPageFn,
-		ctx:           ctx,
-		cancel:        cancel,
-		wakeCh:        make(chan struct{}, 1),
-		sem:           make(chan struct{}, maxConc),
-		activeRuns:    make(map[string]map[int64]context.CancelCauseFunc),
-		minRev:        make(map[string]int64),
+		store:           store,
+		ownerToken:      cfg.OwnerToken,
+		deviceToken:     cfg.DeviceToken,
+		uiHTML:          cfg.UIHTML,
+		jobLease:        jobLease,
+		stepTimeout:     stepTimeout,
+		reviewTimeout:   reviewTimeout,
+		now:             nowFn,
+		decideFn:        decideFn,
+		fetchPageFn:     fetchPageFn,
+		readBrowserFn:   readBrowserFn,
+		handleBrowserFn: handleBrowserFn,
+		ctx:             ctx,
+		cancel:          cancel,
+		wakeCh:          make(chan struct{}, 1),
+		sem:             make(chan struct{}, maxConc),
+		activeRuns:      make(map[string]map[int64]context.CancelCauseFunc),
+		minRev:          make(map[string]int64),
 	}, nil
+}
+
+func (s *Server) settingsView() SettingsView {
+	profile, paused := s.store.Settings()
+	return SettingsView{
+		Profile: profile,
+		Paused:  paused,
+		Browser: os.Getenv(browserTokenEnvVar) != "",
+		Device:  s.deviceToken != "",
+		Model:   strings.TrimSpace(os.Getenv("CONTINUANT_MODEL")),
+	}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -165,6 +204,15 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if p == "/api/settings" {
+		if !coordAuthorizeBearer(r, s.ownerToken) {
+			coordWriteUnauthorized(w)
+			return
+		}
+		s.handleSettings(w, r)
+		return
+	}
+
 	if p == "/api/goals" || strings.HasPrefix(p, "/api/goals/") {
 		if !coordAuthorizeBearer(r, s.ownerToken) {
 			coordWriteUnauthorized(w)
@@ -183,12 +231,62 @@ func (s *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if strings.HasPrefix(p, "/api/browser/") {
+		s.handleBrowserFn(w, r)
+		return
+	}
+
 	if strings.HasPrefix(p, "/api/") {
 		coordWriteJSONError(w, http.StatusNotFound, "not found")
 		return
 	}
 
 	http.NotFound(w, r)
+}
+
+type updateSettingsRequest struct {
+	Profile *string `json:"profile"`
+	Paused  *bool   `json:"paused"`
+}
+
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		coordWriteJSON(w, http.StatusOK, s.settingsView())
+	case http.MethodPost:
+		var req updateSettingsRequest
+		if err := coordDecodeJSONBody(w, r, coordMaxGoalBodyBytes, &req); err != nil {
+			coordWriteDecodeError(w, err)
+			return
+		}
+		if req.Profile != nil {
+			if strings.ContainsRune(*req.Profile, '\x00') {
+				coordWriteJSONError(w, http.StatusBadRequest, "profile contains NUL byte")
+				return
+			}
+			clean := strings.TrimSpace(*req.Profile)
+			if len(clean) > coordMaxProfileBytes {
+				coordWriteJSONError(w, http.StatusBadRequest, fmt.Sprintf("profile exceeds %d bytes", coordMaxProfileBytes))
+				return
+			}
+			req.Profile = &clean
+		}
+		revokedRevs, resumed, err := s.store.UpdateSettings(req.Profile, req.Paused)
+		if err != nil {
+			s.writeStoreError(w, err)
+			return
+		}
+		for id, rev := range revokedRevs {
+			s.cancelGoalRunsBefore(id, rev)
+		}
+		if resumed {
+			s.wake()
+		}
+		coordWriteJSON(w, http.StatusOK, s.settingsView())
+	default:
+		w.Header().Set("Allow", "GET, POST")
+		coordWriteJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+	}
 }
 
 func (s *Server) handleGoals(w http.ResponseWriter, r *http.Request) {
@@ -248,6 +346,9 @@ func (s *Server) handleGoals(w http.ResponseWriter, r *http.Request) {
 		s.wake()
 		coordWriteJSON(w, http.StatusOK, view)
 
+	case "message":
+		s.handleGoalMessage(w, r, id)
+
 	case "delete":
 		lastRev, err := s.store.DeleteGoal(id)
 		if err != nil {
@@ -262,11 +363,48 @@ func (s *Server) handleGoals(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+type messageGoalRequest struct {
+	Text string `json:"text"`
+}
+
+func (s *Server) handleGoalMessage(w http.ResponseWriter, r *http.Request, id string) {
+	var req messageGoalRequest
+	if err := coordDecodeJSONBody(w, r, coordMaxGoalBodyBytes, &req); err != nil {
+		coordWriteDecodeError(w, err)
+		return
+	}
+	if strings.ContainsRune(req.Text, '\x00') {
+		coordWriteJSONError(w, http.StatusBadRequest, "message contains NUL byte")
+		return
+	}
+	text := strings.TrimSpace(req.Text)
+	if text == "" {
+		coordWriteJSONError(w, http.StatusBadRequest, "message text is required")
+		return
+	}
+	if len(text) > coordMaxMessageBytes {
+		coordWriteJSONError(w, http.StatusBadRequest, fmt.Sprintf("message exceeds %d bytes", coordMaxMessageBytes))
+		return
+	}
+
+	view, rev, err := s.store.AddGoalMessage(id, text)
+	if err != nil {
+		s.writeStoreError(w, err)
+		return
+	}
+	s.cancelGoalRunsBefore(id, rev)
+	s.wake()
+	coordWriteJSON(w, http.StatusOK, view)
+}
+
 type createGoalRequest struct {
 	Goal     string `json:"goal"`
 	URL      string `json:"url"`
 	Interval int    `json:"interval"`
 	Device   bool   `json:"device"`
+	Once     bool   `json:"once"`
+	Browser  bool   `json:"browser"`
+	OpenPage bool   `json:"open_page"`
 }
 
 func (s *Server) handleCreateGoal(w http.ResponseWriter, r *http.Request) {
@@ -276,6 +414,10 @@ func (s *Server) handleCreateGoal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if strings.ContainsRune(req.Goal, '\x00') {
+		coordWriteJSONError(w, http.StatusBadRequest, "goal contains NUL byte")
+		return
+	}
 	goalText := strings.TrimSpace(req.Goal)
 	if goalText == "" {
 		coordWriteJSONError(w, http.StatusBadRequest, "goal is required")
@@ -290,12 +432,32 @@ func (s *Server) handleCreateGoal(w http.ResponseWriter, r *http.Request) {
 		coordWriteJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if req.Interval < coordMinIntervalSec || req.Interval > coordMaxIntervalSec {
+	interval := req.Interval
+	if req.Once {
+		if interval < 0 {
+			coordWriteJSONError(w, http.StatusBadRequest, "interval must be 0 for one-time goals")
+			return
+		}
+		interval = 0
+	} else if interval < coordMinIntervalSec || interval > coordMaxIntervalSec {
 		coordWriteJSONError(w, http.StatusBadRequest, fmt.Sprintf("interval must be between %d and %d seconds", coordMinIntervalSec, coordMaxIntervalSec))
 		return
 	}
+	if req.OpenPage && (!req.Once || !req.Browser || cleanURL == "") {
+		coordWriteJSONError(w, http.StatusBadRequest, "opening a page requires a one-time browser request and a source URL")
+		return
+	}
+	if req.Browser && os.Getenv(browserTokenEnvVar) == "" {
+		coordWriteJSONError(w, http.StatusBadRequest, "browser access is not available")
+		return
+	}
 
-	view, err := s.store.CreateGoal(goalText, cleanURL, req.Interval, req.Device)
+	view, err := s.store.CreateGoalWithOptions(goalText, cleanURL, interval, GoalOptions{
+		Once:     req.Once,
+		Device:   req.Device,
+		Browser:  req.Browser,
+		OpenPage: req.OpenPage,
+	})
 	if err != nil {
 		s.writeStoreError(w, err)
 		return

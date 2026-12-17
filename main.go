@@ -93,7 +93,11 @@ func runServe(args []string) error {
 		return fmt.Errorf("listen %s: %w", *listenAddr, err)
 	}
 
+	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
 	httpSrv := &http.Server{
+		BaseContext:       func(net.Listener) context.Context { return sigCtx },
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
@@ -104,9 +108,6 @@ func runServe(args []string) error {
 
 	srv.Start()
 	defer srv.Close()
-
-	sigCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -123,7 +124,10 @@ func runServe(args []string) error {
 	case <-sigCtx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = httpSrv.Shutdown(shutdownCtx)
+		if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+			_ = httpSrv.Close()
+			return fmt.Errorf("shut down HTTP server: %w", err)
+		}
 		return <-errCh
 	}
 }
