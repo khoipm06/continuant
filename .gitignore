@@ -1,0 +1,6 @@
+/.agents/
+/.specify/
+/specs/*/tasks.md
+/continuant
+/data/
+.env
