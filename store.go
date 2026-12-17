@@ -61,10 +61,11 @@ type GoalMessage struct {
 }
 
 type GoalOptions struct {
-	Once     bool
-	Device   bool
-	Browser  bool
-	OpenPage bool
+	BrowserBinding string
+	Once           bool
+	Device         bool
+	Browser        bool
+	OpenPage       bool
 }
 
 type GoalView struct {
@@ -105,6 +106,7 @@ type PendingJob struct {
 }
 
 type GoalRecord struct {
+	BrowserBinding string         `json:"browser_binding,omitempty"`
 	ReportEvidence string         `json:"report_evidence,omitempty"`
 	ID             string         `json:"id"`
 	Goal           string         `json:"goal"`
@@ -592,19 +594,20 @@ func (s *Store) CreateGoalWithOptions(goalText, rawURL string, interval int, opt
 
 	now := s.now().UTC()
 	rec := &GoalRecord{
-		ID:        id,
-		Goal:      goalText,
-		URL:       rawURL,
-		Interval:  interval,
-		Device:    opts.Device,
-		Once:      opts.Once,
-		Browser:   opts.Browser,
-		OpenPage:  opts.OpenPage,
-		State:     coordStateReady,
-		CreatedAt: now,
-		UpdatedAt: now,
-		NextRun:   now,
-		History:   []HistoryEntry{},
+		ID:             id,
+		Goal:           goalText,
+		URL:            rawURL,
+		Interval:       interval,
+		Device:         opts.Device,
+		Once:           opts.Once,
+		Browser:        opts.Browser,
+		OpenPage:       opts.OpenPage,
+		BrowserBinding: opts.BrowserBinding,
+		State:          coordStateReady,
+		CreatedAt:      now,
+		UpdatedAt:      now,
+		NextRun:        now,
+		History:        []HistoryEntry{},
 		Messages: []GoalMessage{{
 			Role: "user",
 			Text: goalText,

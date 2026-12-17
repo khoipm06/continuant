@@ -9,9 +9,12 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/khoipm06/continuant/policy"
 )
 
 const (
@@ -47,6 +50,7 @@ type SettingsView struct {
 }
 
 type Server struct {
+	actions         *policy.Store
 	memory          http.Handler
 	store           *Store
 	ownerToken      string
@@ -146,12 +150,17 @@ func newServer(store *Store, cfg ServerConfig) (*Server, error) {
 		handleBrowserFn = handleBrowser
 	}
 
+	actions, err := policy.Open(filepath.Join(store.dir, "actions.json"))
+	if err != nil {
+		return nil, err
+	}
 	memory, err := newMemoryHandler(store.dir)
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Server{
+		actions:         actions,
 		memory:          memory,
 		store:           store,
 		ownerToken:      cfg.OwnerToken,
@@ -467,10 +476,11 @@ func (s *Server) handleCreateGoal(w http.ResponseWriter, r *http.Request) {
 	}
 
 	view, err := s.store.CreateGoalWithOptions(goalText, cleanURL, interval, GoalOptions{
-		Once:     req.Once,
-		Device:   req.Device,
-		Browser:  req.Browser,
-		OpenPage: req.OpenPage,
+		Once:           req.Once,
+		Device:         req.Device,
+		Browser:        req.Browser,
+		OpenPage:       req.OpenPage,
+		BrowserBinding: browserBinding(req.Browser),
 	})
 	if err != nil {
 		s.writeStoreError(w, err)

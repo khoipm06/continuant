@@ -4,3 +4,7 @@
 !*.go
 !index.html
 *_test.go
+
+!policy/
+!policy/*.go
+policy/*_test.go

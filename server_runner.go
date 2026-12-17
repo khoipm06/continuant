@@ -309,12 +309,7 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 			return
 		}
 		stepCtx, cancel := context.WithTimeout(ctx, s.stepTimeout)
-		// Only the owner-supplied source can navigate the paired browser.
-		var openURL string
-		if g.OpenPage && g.Once {
-			openURL = g.URL
-		}
-		browserText, err := s.readBrowserFn(stepCtx, g.Goal, openURL)
+		browserText, err := s.browserEvidence(stepCtx, g)
 		cancel()
 		if err != nil {
 			if s.handleRunCtxErr(ctx, g) {

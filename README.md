@@ -67,3 +67,5 @@ Follow the [Chromium setup guide](extension/README.md) to pair one browser profi
 Read the [runtime design](specs/001-persistent-agent/plan.md), include a regression test for behavior changes and run `go test -race ./...` and `go vet ./...` before submitting a pull request.
 
 [MIT license](LICENSE)
+
+Browser tasks are bound to the pairing token used at creation. Recreate them after rotating that token or upgrading from a version without pairing bindings. A one-time navigation is dispatched at most once per goal. If delivery is uncertain, check the paired browser before creating another request.
