@@ -6,9 +6,14 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"net"
+	"net/http"
 	"os"
+	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -272,6 +277,7 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 	var session ReviewSession
 	if g.Session != nil {
 		session = *g.Session
+		session.Completed = append([]Decision(nil), session.Completed...)
 	}
 	session.Evidence = coordTruncateUTF8(session.Evidence, coordMaxEvidenceBytes)
 
@@ -383,8 +389,22 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 			if s.handleRunCtxErr(ctx, g) {
 				return
 			}
-			if errors.Is(err, errModelUnavailable) {
-				if _, err := s.store.commitRetryAfter(g.ID, g.Revision, "Model temporarily unavailable. Retrying automatically.", time.Minute); err != nil {
+			if coordIsTempInferenceErr(err) {
+				if session.Steps > 0 {
+					session.Steps--
+				}
+				session.InferenceRetries++
+				if session.InferenceRetries > coordMaxInferenceRetries {
+					detail := brainScrubSecrets(err.Error(), os.Getenv("CONTINUANT_API_KEY"))
+					if detail == "" {
+						detail = errModelUnavailable.Error()
+					}
+					s.commitFailure(g.ID, g.Revision, fmt.Sprintf("model temporarily unavailable after %d retries: %s", coordMaxInferenceRetries, detail))
+					return
+				}
+				delay := coordInferenceRetryDelay(session.InferenceRetries)
+				msg := fmt.Sprintf("Model temporarily unavailable. Retrying automatically (attempt %d/%d).", session.InferenceRetries, coordMaxInferenceRetries)
+				if _, err := s.store.CommitInferenceRetry(g.ID, g.Revision, session, msg, delay); err != nil {
 					log.Printf("continuant: defer review for %s: %v", g.ID, err)
 				}
 				return
@@ -502,6 +522,86 @@ func (s *Server) commitRetryWait(id string, rev int64, msg string) {
 
 func coordIsTempBrowserErr(err error) bool {
 	return errors.Is(err, errBrowserUnavailable) || errors.Is(err, errBrowserOverloaded) || errors.Is(err, context.DeadlineExceeded)
+}
+
+func coordIsTempInferenceErr(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	if errors.Is(err, errModelUnavailable) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return true
+	}
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		switch errno {
+		case syscall.ECONNREFUSED, syscall.ECONNRESET, syscall.ETIMEDOUT,
+			syscall.ECONNABORTED, syscall.EPIPE, syscall.ENETUNREACH,
+			syscall.EHOSTUNREACH, syscall.EAGAIN:
+			return true
+		}
+		if errno == syscall.EWOULDBLOCK {
+			return true
+		}
+	}
+
+	msg := err.Error()
+	if code, ok := coordParseProviderHTTPStatus(msg); ok {
+		return coordIsTempInferenceHTTPStatus(code)
+	}
+	if strings.HasPrefix(msg, "model request failed: ") {
+		lower := strings.ToLower(msg)
+		if strings.Contains(lower, "unexpected redirect from model provider") ||
+			strings.Contains(lower, "unsupported protocol scheme") ||
+			strings.Contains(lower, "x509:") ||
+			strings.Contains(lower, "failed to verify certificate") ||
+			strings.Contains(lower, "context canceled") {
+			return false
+		}
+		return true
+	}
+	if strings.HasPrefix(msg, "read model response: ") {
+		return !strings.Contains(strings.ToLower(msg), "context canceled")
+	}
+	return false
+}
+
+func coordParseProviderHTTPStatus(msg string) (int, bool) {
+	const prefix = "model provider error (HTTP "
+	idx := strings.Index(msg, prefix)
+	if idx < 0 {
+		return 0, false
+	}
+	rest := msg[idx+len(prefix):]
+	end := 0
+	for end < len(rest) && rest[end] >= '0' && rest[end] <= '9' {
+		end++
+	}
+	if end == 0 {
+		return 0, false
+	}
+	code, err := strconv.Atoi(rest[:end])
+	if err != nil {
+		return 0, false
+	}
+	return code, true
+}
+
+func coordIsTempInferenceHTTPStatus(status int) bool {
+	switch status {
+	case http.StatusRequestTimeout,
+		http.StatusTooManyRequests,
+		http.StatusInternalServerError,
+		http.StatusBadGateway,
+		http.StatusServiceUnavailable,
+		http.StatusGatewayTimeout:
+		return true
+	}
+	return status >= 520 && status <= 529
 }
 
 func coordGoalPromptContext(g GoalRecord) (string, string, bool) {

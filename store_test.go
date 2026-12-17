@@ -951,3 +951,141 @@ func TestScheduledReportsKeepLastOwnerInstruction(t *testing.T) {
 		}
 	}
 }
+
+func TestStoreCommitInferenceRetrySessionBoundsAndGuards(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+
+	s, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+
+	g, err := s.CreateGoalWithOptions("Summarize notes", "https://example.org/status", 0, GoalOptions{Once: true, Device: true})
+	if err != nil {
+		t.Fatalf("CreateGoalWithOptions: %v", err)
+	}
+
+	sess := ReviewSession{
+		Completed: []Decision{
+			{Action: "browse", Text: "https://example.org/status"},
+			{Action: "read", Text: "notes.md"},
+		},
+		Steps:            2,
+		InferenceRetries: 1,
+		Evidence:         "[source https://example.org/status]\nstatus ok\n\n[device notes.md]\nitem A",
+		InitialFetched:   true,
+		LocalEvidence:    true,
+		PrivateEvidence:  true,
+	}
+
+	for attempt := 1; attempt <= coordMaxInferenceRetries; attempt++ {
+		rec, ok, err := s.ClaimDueGoal()
+		if err != nil || !ok {
+			t.Fatalf("ClaimDueGoal attempt %d: ok=%v err=%v", attempt, ok, err)
+		}
+		if attempt > 1 {
+			if rec.Session == nil || rec.Session.Steps != 2 || rec.Session.InferenceRetries != attempt-1 ||
+				!rec.Session.InitialFetched || !rec.Session.LocalEvidence || !rec.Session.PrivateEvidence ||
+				len(rec.Session.Completed) != 2 || !strings.Contains(rec.Session.Evidence, "item A") {
+				t.Fatalf("attempt %d lost session continuity: %+v", attempt, rec.Session)
+			}
+		}
+
+		sess.InferenceRetries = attempt
+		applied, err := s.CommitInferenceRetry(rec.ID, rec.Revision, sess, "outage", 0)
+		if err != nil || !applied {
+			t.Fatalf("CommitInferenceRetry attempt %d: applied=%v err=%v", attempt, applied, err)
+		}
+		// Mutating caller slice must not affect persisted session.
+		sess.Completed[0].Text = "mutated"
+
+		wantDelay := coordInferenceRetryDelay(attempt)
+		wantNext := now.Add(wantDelay)
+		views := s.ListGoals()
+		if views[0].State != coordStateWaiting || views[0].Next != wantNext.Format(time.RFC3339) {
+			t.Fatalf("attempt %d view = %+v, want waiting next=%s", attempt, views[0], wantNext.Format(time.RFC3339))
+		}
+
+		// Close and reopen before deadline: retry must not fire early and must keep session.
+		if err := s.Close(); err != nil {
+			t.Fatalf("Close attempt %d: %v", attempt, err)
+		}
+		s, err = openStore(dir, clock)
+		if err != nil {
+			t.Fatalf("reopen attempt %d: %v", attempt, err)
+		}
+		if err := s.Recover(true); err != nil {
+			t.Fatalf("Recover before deadline attempt %d: %v", attempt, err)
+		}
+		if _, ok, err := s.ClaimDueGoal(); ok || err != nil {
+			_ = s.Close()
+			t.Fatalf("attempt %d claimed before deadline: ok=%v err=%v", attempt, ok, err)
+		}
+
+		now = now.Add(wantDelay)
+		// Restore slice entry for next caller iteration.
+		sess.Completed[0].Text = "https://example.org/status"
+	}
+
+	// Exceeding coordMaxInferenceRetries transitions cleanly to failed and clears session.
+	rec, ok, err := s.ClaimDueGoal()
+	if err != nil || !ok {
+		_ = s.Close()
+		t.Fatalf("ClaimDueGoal final attempt: ok=%v err=%v", ok, err)
+	}
+	sess.InferenceRetries = coordMaxInferenceRetries + 1
+	applied, err := s.CommitInferenceRetry(rec.ID, rec.Revision, sess, "exhausted", 0)
+	if err != nil || !applied {
+		_ = s.Close()
+		t.Fatalf("CommitInferenceRetry exhausted: applied=%v err=%v", applied, err)
+	}
+	v := s.ListGoals()[0]
+	if v.State != coordStateFailed || v.Next != "" || v.Error != "exhausted" {
+		_ = s.Close()
+		t.Fatalf("exhausted retry view = %+v, want failed", v)
+	}
+	if _, ok, err := s.ClaimDueGoal(); ok || err != nil {
+		_ = s.Close()
+		t.Fatalf("failed goal should not claim: ok=%v err=%v", ok, err)
+	}
+
+	// Stale revision and global pause guards reject CommitInferenceRetry.
+	if _, _, err := s.TriggerRun(g.ID); err != nil {
+		_ = s.Close()
+		t.Fatalf("TriggerRun: %v", err)
+	}
+	staleRec, ok, err := s.ClaimDueGoal()
+	if err != nil || !ok {
+		_ = s.Close()
+		t.Fatalf("ClaimDueGoal guard test: ok=%v err=%v", ok, err)
+	}
+	if _, _, err := s.PauseGoal(g.ID); err != nil {
+		_ = s.Close()
+		t.Fatalf("PauseGoal: %v", err)
+	}
+	if ok, err := s.CommitInferenceRetry(staleRec.ID, staleRec.Revision, sess, "stale", time.Minute); ok || err != nil {
+		_ = s.Close()
+		t.Fatalf("paused/stale CommitInferenceRetry = (%v, %v), want (false, nil)", ok, err)
+	}
+	if _, err := s.ResumeGoal(g.ID); err != nil {
+		_ = s.Close()
+		t.Fatalf("ResumeGoal: %v", err)
+	}
+	runRec, ok, err := s.ClaimDueGoal()
+	if err != nil || !ok {
+		_ = s.Close()
+		t.Fatalf("ClaimDueGoal pause-global test: ok=%v err=%v", ok, err)
+	}
+	pauseTrue := true
+	if _, _, err := s.UpdateSettings(nil, &pauseTrue); err != nil {
+		_ = s.Close()
+		t.Fatalf("UpdateSettings pause: %v", err)
+	}
+	if ok, err := s.CommitInferenceRetry(runRec.ID, runRec.Revision, sess, "while paused", time.Minute); ok || err != nil {
+		_ = s.Close()
+		t.Fatalf("globally paused CommitInferenceRetry = (%v, %v), want (false, nil)", ok, err)
+	}
+	_ = s.Close()
+}

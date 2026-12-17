@@ -35,6 +35,10 @@ const (
 	coordMaxStateFileBytes       = 128 * 1024 * 1024
 	coordMaxResultBytes          = 16 * 1024
 	coordMaxErrorBytes           = 1024
+
+	coordMaxInferenceRetries     = 3
+	coordInferenceRetryBaseDelay = time.Minute
+	coordInferenceRetryMaxDelay  = 5 * time.Minute
 )
 
 var (
@@ -83,13 +87,14 @@ type GoalView struct {
 }
 
 type ReviewSession struct {
-	Completed       []Decision `json:"completed,omitempty"`
-	Steps           int        `json:"steps"`
-	Evidence        string     `json:"evidence"`
-	InitialFetched  bool       `json:"initial_fetched"`
-	BrowserFetched  bool       `json:"browser_fetched,omitempty"`
-	LocalEvidence   bool       `json:"local_evidence,omitempty"`
-	PrivateEvidence bool       `json:"private_evidence,omitempty"`
+	Completed        []Decision `json:"completed,omitempty"`
+	Steps            int        `json:"steps"`
+	InferenceRetries int        `json:"inference_retries,omitempty"`
+	Evidence         string     `json:"evidence"`
+	InitialFetched   bool       `json:"initial_fetched"`
+	BrowserFetched   bool       `json:"browser_fetched,omitempty"`
+	LocalEvidence    bool       `json:"local_evidence,omitempty"`
+	PrivateEvidence  bool       `json:"private_evidence,omitempty"`
 }
 
 type PendingJob struct {
@@ -417,7 +422,8 @@ func (s *Store) Recover(hasDevice bool) error {
 				}
 			} else if g.Once && g.NextRun.IsZero() {
 				g.Revision++
-				if g.Result != "" {
+				hasUnansweredUser := len(g.Messages) > 0 && g.Messages[len(g.Messages)-1].Role == "user"
+				if g.Result != "" && g.Session == nil && !hasUnansweredUser {
 					g.State = coordStateCompleted
 					g.NextRun = time.Time{}
 				} else {
@@ -432,9 +438,18 @@ func (s *Store) Recover(hasDevice bool) error {
 				g.UpdatedAt = now
 				changed = true
 			}
-		case coordStateReady, coordStatePaused, coordStateFailed, coordStateCompleted:
+		case coordStateReady:
 			if g.PendingJob != nil {
 				g.PendingJob = nil
+				changed = true
+			}
+		case coordStatePaused, coordStateFailed, coordStateCompleted:
+			if g.PendingJob != nil {
+				g.PendingJob = nil
+				changed = true
+			}
+			if g.Session != nil {
+				g.Session = nil
 				changed = true
 			}
 			if g.State == coordStateCompleted && !g.NextRun.IsZero() {
@@ -953,6 +968,69 @@ func (s *Store) CommitRetryWait(id string, rev int64, errMsg string) (bool, erro
 	return s.commitRetryAfter(id, rev, errMsg, 0)
 }
 
+func coordInferenceRetryDelay(retryNum int) time.Duration {
+	if retryNum <= 1 {
+		return coordInferenceRetryBaseDelay
+	}
+	delay := coordInferenceRetryBaseDelay
+	for i := 1; i < retryNum && delay < coordInferenceRetryMaxDelay; i++ {
+		delay *= 2
+	}
+	if delay > coordInferenceRetryMaxDelay {
+		delay = coordInferenceRetryMaxDelay
+	}
+	return delay
+}
+
+// CommitInferenceRetry persists a bounded retry for a temporary inference outage,
+// preserving the in-progress review session (collected evidence and step budget)
+// across restarts unless the retry bound is exceeded.
+func (s *Store) CommitInferenceRetry(id string, rev int64, session ReviewSession, errMsg string, delay time.Duration) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if s.paused {
+		return false, nil
+	}
+	g, ok := s.goals[id]
+	if !ok || g.Revision != rev || g.State != coordStateRunning {
+		return false, nil
+	}
+
+	prev := g.clone()
+	now := s.now().UTC()
+	if session.InferenceRetries <= 0 {
+		session.InferenceRetries = 1
+	}
+	g.Error = coordTruncateUTF8(strings.TrimSpace(errMsg), coordMaxErrorBytes)
+	g.UpdatedAt = now
+	g.PendingJob = nil
+
+	if session.InferenceRetries > coordMaxInferenceRetries {
+		g.State = coordStateFailed
+		g.NextRun = time.Time{}
+		g.Session = nil
+		if g.Error == "" {
+			g.Error = fmt.Sprintf("model temporarily unavailable after %d retries", coordMaxInferenceRetries)
+		}
+	} else {
+		if delay <= 0 {
+			delay = coordInferenceRetryDelay(session.InferenceRetries)
+		}
+		sessionCopy := session
+		sessionCopy.Completed = append([]Decision(nil), sessionCopy.Completed...)
+		sessionCopy.Evidence = coordTruncateUTF8(sessionCopy.Evidence, coordMaxEvidenceBytes)
+		g.State = coordStateWaiting
+		g.NextRun = now.Add(delay)
+		g.Session = &sessionCopy
+	}
+
+	if err := s.finishLocked(prev); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (s *Store) commitRetryAfter(id string, rev int64, errMsg string, delay time.Duration) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1017,6 +1095,7 @@ func (s *Store) CommitWaitingJob(id string, rev int64, session ReviewSession, re
 		CreatedAt: now,
 	}
 	sessionCopy := session
+	sessionCopy.Completed = append([]Decision(nil), sessionCopy.Completed...)
 	sessionCopy.Evidence = coordTruncateUTF8(sessionCopy.Evidence, coordMaxEvidenceBytes)
 
 	g.State = coordStateWaiting
