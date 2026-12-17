@@ -834,3 +834,18 @@ func TestBrowserExtensionArtifactsAndSafetyInvariants(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowserNavigationLeaseIsNotReissued(t *testing.T) {
+	b, _ := newTestBrowserBroker(t, browserBrokerConfig{LeaseDuration: time.Millisecond})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go b.read(ctx, "check", "https://example.org/guide")
+	job, ok := b.leaseRequest(ctx, time.Second)
+	if !ok || job.OpenURL != "https://example.org/guide" {
+		t.Fatal("missing navigation")
+	}
+	time.Sleep(5 * time.Millisecond)
+	if _, ok = b.leaseRequest(ctx, 0); ok {
+		t.Fatal("duplicate navigation")
+	}
+}

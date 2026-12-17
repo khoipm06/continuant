@@ -491,7 +491,8 @@ func (b *browserBroker) leaseRequest(ctx context.Context, wait time.Duration) (b
 			if !req.leased || !now.Before(req.leasedUntil) {
 				req.leased = true
 				leaseEnd := now.Add(b.leaseDuration)
-				if req.expiresAt.Before(leaseEnd) {
+				// Navigation can open a tab even if the reply is lost.
+				if req.openURL != "" || req.expiresAt.Before(leaseEnd) {
 					leaseEnd = req.expiresAt
 				}
 				req.leasedUntil = leaseEnd
