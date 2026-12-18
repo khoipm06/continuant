@@ -81,6 +81,7 @@
       border: 1px solid var(--border);
     }
     .badge[data-state="connected"] { color: var(--ok); border-color: var(--ok); }
+    .badge[data-state="handback"] { color: var(--warn); border-color: var(--warn); }
     .badge[data-state="offline"],
     .badge[data-state="unauthorized"],
     .badge[data-state="error"] { color: var(--danger); border-color: var(--danger); }
@@ -222,6 +223,7 @@
         <div class="actions">
           <button id="connect-btn" type="submit" class="primary">Connect</button>
           <button id="disconnect-btn" type="button">Disconnect</button>
+          <button id="stop-btn" type="button" class="danger">Stop Immediately</button>
           <button id="clear-token-btn" type="button" class="danger">Clear Saved Token</button>
         </div>
         <div id="connection-feedback" class="feedback" role="status" aria-live="polite"></div>
@@ -248,6 +250,8 @@
         <li>Incognito windows are excluded by manifest and runtime checks.</li>
         <li>Tab selection runs locally. Only matching permitted pages can supply text.</li>
         <li>Exact HTTPS origin grants are re-verified before, inside, and after extraction (including after navigation or browser restart).</li>
+        <li>Revoking an origin or pressing Stop halts active navigation and discards unposted results immediately.</li>
+        <li>Login forms, MFA prompts, and CAPTCHA gates stop extraction immediately and hand control back to you without bypassing site controls.</li>
         <li>No server-supplied scripts, no cookies, no form inputs, no tab activation, and no page modifications.</li>
       </ul>
     </section>

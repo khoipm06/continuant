@@ -6,15 +6,19 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/khoipm06/continuant/policy"
 )
 
 const (
@@ -847,5 +851,1398 @@ func TestBrowserNavigationLeaseIsNotReissued(t *testing.T) {
 	time.Sleep(5 * time.Millisecond)
 	if _, ok = b.leaseRequest(ctx, 0); ok {
 		t.Fatal("duplicate navigation")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// US3 (T007 / SC-3): Browser Isolation, Explicit Grants, Revocation During
+// Navigation, Account Replacement, Handback, API Preference & Workflow Replay
+// ---------------------------------------------------------------------------
+
+type stubIsolatedRunner struct {
+	mu    sync.Mutex
+	calls int
+	fn    func(ctx context.Context, profileDir, rawURL string) (IsolatedBrowserPage, error)
+}
+
+func (r *stubIsolatedRunner) FetchIsolated(ctx context.Context, profileDir, rawURL string) (IsolatedBrowserPage, error) {
+	r.mu.Lock()
+	r.calls++
+	fn := r.fn
+	r.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, profileDir, rawURL)
+	}
+	return IsolatedBrowserPage{
+		URL:        rawURL,
+		Origin:     "https://docs.example.com",
+		Title:      "Isolated Docs",
+		Text:       "Public status OK",
+		Anchors:    []string{"status-table-v1"},
+		StatusCode: http.StatusOK,
+		Source:     ProfileServerIsolated,
+	}, nil
+}
+
+type stubAPIAdapter struct {
+	mu    sync.Mutex
+	calls int
+	page  IsolatedBrowserPage
+	err   error
+}
+
+func (a *stubAPIAdapter) FetchAPI(_ context.Context, rawURL string) (IsolatedBrowserPage, error) {
+	a.mu.Lock()
+	a.calls++
+	a.mu.Unlock()
+	if a.err != nil {
+		return IsolatedBrowserPage{}, a.err
+	}
+	p := a.page
+	if p.URL == "" {
+		p.URL = rawURL
+	}
+	return p, nil
+}
+
+func TestBrowserSC3DefaultServerIsolatedVsExplicitClientGrant(t *testing.T) {
+	store := newTestPolicyStore(t)
+	now := time.Date(2026, 12, 18, 8, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	hub := NewOwnerControlHub(clock)
+	broker, _ := newTestBrowserBroker(t, browserBrokerConfig{
+		RequestTimeout: 5 * time.Second,
+		ControlGate:    hub,
+		Now:            clock,
+	})
+	runner := &stubIsolatedRunner{}
+
+	mgr := NewBrowserSessionManager(store, hub, clock)
+	if _, err := mgr.RegisterConnection(BrowserConnectionConfig{
+		ConnectionID:   "browser:server",
+		Profile:        ProfileServerIsolated,
+		AccountID:      "sandbox-browser",
+		DisplayName:    "Isolated Server Browser",
+		TargetID:       "iso-browser-1",
+		IsolatedRunner: runner,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.RegisterConnection(BrowserConnectionConfig{
+		ConnectionID: "browser:client",
+		Profile:      ProfileClientGranted,
+		AccountID:    "chrome-acct-1",
+		DisplayName:  "Work Chrome",
+		TargetID:     "chrome-profile-1",
+		Broker:       broker,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Default session uses isolated server browser with disposable 0700 profile dir.
+	isoSess, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{})
+	if err != nil {
+		t.Fatalf("default OpenSession failed: %v", err)
+	}
+	if isoSess.Profile != ProfileServerIsolated {
+		t.Fatalf("default profile = %q, want %q", isoSess.Profile, ProfileServerIsolated)
+	}
+	if isoSess.ProfileDir == "" {
+		t.Fatal("expected disposable ProfileDir for isolated server browser")
+	}
+	if info, err := os.Stat(isoSess.ProfileDir); err != nil || info.Mode().Perm() != 0o700 {
+		t.Fatalf("ProfileDir stat = %v %v", info, err)
+	}
+	page, err := mgr.FetchIsolatedPage(context.Background(), isoSess.ID, "https://docs.example.com/status")
+	if err != nil {
+		t.Fatalf("FetchIsolatedPage: %v", err)
+	}
+	if page.Source != ProfileServerIsolated || !strings.Contains(page.Text, "Public status OK") {
+		t.Fatalf("unexpected isolated page: %+v", page)
+	}
+	if err := mgr.CloseSession(isoSess.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(isoSess.ProfileDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("disposable ProfileDir %q was not removed on close", isoSess.ProfileDir)
+	}
+
+	// Client browser fails closed until owner controls are authorized AND explicit task + grant exist.
+	if _, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:client",
+		Origin:              "https://docs.example.com",
+		Operation:           "tab_search",
+		ExplicitTaskRequest: true,
+		Revision:            1,
+	}); !errors.Is(err, ErrOwnerControlsUnauthorized) {
+		t.Fatalf("client open without owner auth = %v, want ErrOwnerControlsUnauthorized", err)
+	}
+
+	// Authorize owner controls with target selected.
+	if _, err := hub.Authorize(OwnerControlAuthConfig{
+		OwnerID:         "owner-1",
+		ControlID:       "ctrl-1",
+		ActivityVisible: true,
+		StopArmed:       true,
+		HandbackReady:   true,
+		SelectedTarget:  "chrome-profile-1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Implicit client request (ExplicitTaskRequest=false) rejected.
+	if _, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:client",
+		Origin:              "https://docs.example.com",
+		Operation:           "tab_search",
+		ExplicitTaskRequest: false,
+		Revision:            1,
+	}); !errors.Is(err, policy.ErrApprovalRequired) {
+		t.Fatalf("implicit client open = %v, want ErrApprovalRequired", err)
+	}
+
+	// Cross-profile open never silently switches targets.
+	if _, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:      ProfileServerIsolated,
+		ConnectionID: "browser:client",
+	}); !errors.Is(err, ErrTargetSwitchBlocked) {
+		t.Fatalf("cross-profile open = %v, want ErrTargetSwitchBlocked", err)
+	}
+}
+
+func TestBrowserSC3Search300TabsOnlyAfterExplicitGrant(t *testing.T) {
+	store := newTestPolicyStore(t)
+	now := time.Date(2026, 12, 18, 8, 10, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	hub := NewOwnerControlHub(clock)
+	if _, err := hub.Authorize(OwnerControlAuthConfig{
+		OwnerID:         "owner-1",
+		ControlID:       "ctrl-300",
+		ActivityVisible: true,
+		StopArmed:       true,
+		HandbackReady:   true,
+		SelectedTarget:  "chrome-300",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	broker, srv := newTestBrowserBroker(t, browserBrokerConfig{
+		RequestTimeout: 5 * time.Second,
+		ControlGate:    hub,
+		Now:            clock,
+	})
+	mgr := NewBrowserSessionManager(store, hub, clock)
+	if _, err := mgr.RegisterConnection(BrowserConnectionConfig{
+		ConnectionID: "browser:client",
+		Profile:      ProfileClientGranted,
+		AccountID:    "acct-chrome",
+		DisplayName:  "Chrome 300 Tabs",
+		TargetID:     "chrome-300",
+		Broker:       broker,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Before explicit grant: rejected, zero poll jobs queued.
+	if _, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:client",
+		Origin:              "https://docs.example.com",
+		Operation:           "tab_search",
+		ExplicitTaskRequest: true,
+		Revision:            1,
+	}); !errors.Is(err, policy.ErrApprovalRequired) {
+		t.Fatalf("search without grant = %v, want ErrApprovalRequired", err)
+	}
+	resp, _ := doBrowserHTTP(t, srv.Client(), http.MethodGet, srv.URL+"/api/browser/poll", browserTestToken, nil, nil)
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("ungranted poll got %d, want 204", resp.StatusCode)
+	}
+
+	// Explicitly grant tab_search for https://docs.example.com.
+	if _, err := mgr.GrantClientBrowser(BrowserGrantRequest{
+		GrantID:      "grant-tab-search",
+		ConnectionID: "browser:client",
+		AccountID:    "acct-chrome",
+		TargetID:     "chrome-300",
+		Operation:    "tab_search",
+		Origin:       "https://docs.example.com",
+		Revision:     1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:client",
+		Origin:              "https://docs.example.com",
+		Operation:           "tab_search",
+		ExplicitTaskRequest: true,
+		Revision:            1,
+	})
+	if err != nil {
+		t.Fatalf("OpenSession after explicit grant: %v", err)
+	}
+
+	resCh := make(chan struct {
+		text string
+		err  error
+	}, 1)
+	go func() {
+		txt, err := mgr.ExecuteClientTask(context.Background(), sess.ID, "quarterly roadmap review", "")
+		resCh <- struct {
+			text string
+			err  error
+		}{txt, err}
+	}()
+
+	resp, raw := doBrowserHTTP(t, srv.Client(), http.MethodGet, srv.URL+"/api/browser/poll?wait=2", browserTestToken, nil, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("poll got %d, want 200", resp.StatusCode)
+	}
+	var job browserPollResponse
+	if err := json.Unmarshal(raw, &job); err != nil {
+		t.Fatal(err)
+	}
+
+	resp, _ = doBrowserHTTP(t, srv.Client(), http.MethodPost, srv.URL+"/api/browser/result", browserTestToken, browserResultPayload{
+		ID:         job.ID,
+		Generation: job.Generation,
+		Tabs: []browserTabResult{
+			{
+				Title:   "Q4 Roadmap Review",
+				URL:     "https://docs.example.com/q4-roadmap",
+				Origin:  "https://docs.example.com",
+				Excerpt: "Milestone dates confirmed for Q4.",
+			},
+		},
+		MatchedCount:     2,
+		ScannedCount:     300,
+		PermittedOrigins: 1,
+	}, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("result post got %d, want 200", resp.StatusCode)
+	}
+
+	out := <-resCh
+	if out.err != nil {
+		t.Fatalf("ExecuteClientTask failed: %v", out.err)
+	}
+	if !strings.Contains(out.text, "300 scanned") || !strings.Contains(out.text, "Milestone dates confirmed") {
+		t.Fatalf("unexpected 300-tab search result: %s", out.text)
+	}
+}
+
+func TestBrowserSC3RevokeDuringNavigationZeroFurtherExtraction(t *testing.T) {
+	store := newTestPolicyStore(t)
+	now := time.Date(2026, 12, 18, 8, 20, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	hub := NewOwnerControlHub(clock)
+	if _, err := hub.Authorize(OwnerControlAuthConfig{
+		OwnerID:         "owner-1",
+		ControlID:       "ctrl-nav",
+		ActivityVisible: true,
+		StopArmed:       true,
+		HandbackReady:   true,
+		SelectedTarget:  "chrome-nav",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	broker, srv := newTestBrowserBroker(t, browserBrokerConfig{
+		RequestTimeout: 5 * time.Second,
+		ControlGate:    hub,
+		Now:            clock,
+	})
+	mgr := NewBrowserSessionManager(store, hub, clock)
+	if _, err := mgr.RegisterConnection(BrowserConnectionConfig{
+		ConnectionID: "browser:client",
+		Profile:      ProfileClientGranted,
+		AccountID:    "acct-nav",
+		DisplayName:  "Work Chrome",
+		TargetID:     "chrome-nav",
+		Broker:       broker,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.GrantClientBrowser(BrowserGrantRequest{
+		GrantID:      "grant-nav",
+		ConnectionID: "browser:client",
+		AccountID:    "acct-nav",
+		TargetID:     "chrome-nav",
+		Operation:    "navigate",
+		Origin:       "https://portal.example.com",
+		Revision:     1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:client",
+		Origin:              "https://portal.example.com",
+		Operation:           "navigate",
+		ExplicitTaskRequest: true,
+		Revision:            1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resCh := make(chan struct {
+		text string
+		err  error
+	}, 1)
+	go func() {
+		txt, err := mgr.ExecuteClientTask(context.Background(), sess.ID, "open portal report", "https://portal.example.com/report")
+		resCh <- struct {
+			text string
+			err  error
+		}{txt, err}
+	}()
+
+	// Extension leases navigation job; while page is navigating, owner revokes the origin!
+	resp, raw := doBrowserHTTP(t, srv.Client(), http.MethodGet, srv.URL+"/api/browser/poll?wait=2", browserTestToken, nil, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("poll got %d, want 200", resp.StatusCode)
+	}
+	var job browserPollResponse
+	if err := json.Unmarshal(raw, &job); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := mgr.RevokeOrigin("browser:client", "https://portal.example.com", "owner revoked mid-navigation"); err != nil {
+		t.Fatalf("RevokeOrigin: %v", err)
+	}
+
+	out := <-resCh
+	if !errors.Is(out.err, ErrSessionRevoked) && !errors.Is(out.err, context.Canceled) {
+		t.Fatalf("navigation after revoke = %v, want ErrSessionRevoked", out.err)
+	}
+	if out.text != "" {
+		t.Fatalf("expected zero extracted text after revocation, got %q", out.text)
+	}
+
+	// Late extraction posted by extension MUST be rejected with 409 Conflict!
+	resp, _ = doBrowserHTTP(t, srv.Client(), http.MethodPost, srv.URL+"/api/browser/result", browserTestToken, browserResultPayload{
+		ID:         job.ID,
+		Generation: job.Generation,
+		Tabs: []browserTabResult{{
+			Title:   "Private Report",
+			URL:     "https://portal.example.com/report",
+			Origin:  "https://portal.example.com",
+			Excerpt: "SENSITIVE_DATA_MUST_NOT_LEAK",
+		}},
+		MatchedCount:     1,
+		ScannedCount:     1,
+		PermittedOrigins: 1,
+	}, nil)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("late extraction post after revoke got %d, want 409", resp.StatusCode)
+	}
+
+	// Re-using revoked session or opening a new session fails closed.
+	if _, err := mgr.ExecuteClientTask(context.Background(), sess.ID, "again", "https://portal.example.com/report"); !errors.Is(err, ErrSessionRevoked) {
+		t.Fatalf("post-revoke ExecuteClientTask = %v, want ErrSessionRevoked", err)
+	}
+	if _, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:client",
+		Origin:              "https://portal.example.com",
+		Operation:           "navigate",
+		ExplicitTaskRequest: true,
+		Revision:            1,
+	}); !errors.Is(err, policy.ErrApprovalRequired) {
+		t.Fatalf("re-open after origin revoke = %v, want ErrApprovalRequired", err)
+	}
+}
+
+func TestBrowserSC3AccountReplacementIdenticalDisplayNameHaltsSession(t *testing.T) {
+	store := newTestPolicyStore(t)
+	now := time.Date(2026, 12, 18, 8, 30, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	hub := NewOwnerControlHub(clock)
+	if _, err := hub.Authorize(OwnerControlAuthConfig{
+		OwnerID:         "owner-1",
+		ControlID:       "ctrl-rep",
+		ActivityVisible: true,
+		StopArmed:       true,
+		HandbackReady:   true,
+		SelectedTarget:  "cal-target-A",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	broker, srv := newTestBrowserBroker(t, browserBrokerConfig{
+		RequestTimeout: 5 * time.Second,
+		ControlGate:    hub,
+		Now:            clock,
+	})
+	mgr := NewBrowserSessionManager(store, hub, clock)
+	if _, err := mgr.RegisterConnection(BrowserConnectionConfig{
+		ConnectionID: "browser:calendar",
+		Profile:      ProfileClientGranted,
+		AccountID:    "acct-A",
+		DisplayName:  "Primary Calendar",
+		TargetID:     "cal-target-A",
+		Broker:       broker,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.GrantClientBrowser(BrowserGrantRequest{
+		GrantID:      "grant-cal-A",
+		ConnectionID: "browser:calendar",
+		AccountID:    "acct-A",
+		TargetID:     "cal-target-A",
+		Operation:    "navigate",
+		Origin:       "https://calendar.example.com",
+		Revision:     1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:calendar",
+		Origin:              "https://calendar.example.com",
+		Operation:           "navigate",
+		ExplicitTaskRequest: true,
+		Revision:            1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resCh := make(chan error, 1)
+	go func() {
+		_, err := mgr.ExecuteClientTask(context.Background(), sess.ID, "open primary calendar", "https://calendar.example.com/primary")
+		resCh <- err
+	}()
+
+	resp, raw := doBrowserHTTP(t, srv.Client(), http.MethodGet, srv.URL+"/api/browser/poll?wait=2", browserTestToken, nil, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("poll got %d, want 200", resp.StatusCode)
+	}
+	var job browserPollResponse
+	_ = json.Unmarshal(raw, &job)
+
+	// Replace account A with account B using IDENTICAL display name "Primary Calendar"!
+	gen2, err := mgr.ReplaceConnection("browser:calendar", "acct-B", "Primary Calendar", "cal-target-B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gen2 != 2 {
+		t.Fatalf("gen = %d, want 2", gen2)
+	}
+
+	if err := <-resCh; !errors.Is(err, ErrTargetReplaced) && !errors.Is(err, ErrSessionRevoked) && !errors.Is(err, context.Canceled) {
+		t.Fatalf("in-flight nav after replacement = %v", err)
+	}
+
+	view, _ := mgr.Session(sess.ID)
+	if view.State != BrowserStateTargetReplaced || !view.RequiresReselection || view.StoppedTarget == "" {
+		t.Fatalf("unexpected replaced browser session view: %+v", view)
+	}
+
+	// Late result from pre-replacement generation rejected with 409.
+	resp, _ = doBrowserHTTP(t, srv.Client(), http.MethodPost, srv.URL+"/api/browser/result", browserTestToken, browserResultPayload{
+		ID:         job.ID,
+		Generation: job.Generation,
+		Tabs: []browserTabResult{{
+			Title:   "Primary Calendar",
+			URL:     "https://calendar.example.com/primary",
+			Origin:  "https://calendar.example.com",
+			Excerpt: "Stale data",
+		}},
+		PermittedOrigins: 1,
+	}, nil)
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("late result after replacement got %d, want 409", resp.StatusCode)
+	}
+
+	// Replacement account requires fresh target selection AND fresh grant.
+	if _, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:calendar",
+		Origin:              "https://calendar.example.com",
+		Operation:           "navigate",
+		ExplicitTaskRequest: true,
+		Revision:            1,
+	}); !errors.Is(err, policy.ErrApprovalRequired) {
+		t.Fatalf("open replacement without fresh grant = %v, want ErrApprovalRequired", err)
+	}
+}
+
+func TestBrowserSC3HandbackLoginMFACAPTCHAWithoutBypass(t *testing.T) {
+	cases := []struct {
+		name   string
+		url    string
+		title  string
+		body   string
+		status int
+		want   HandbackReason
+	}{
+		{
+			name:   "login_password_input",
+			url:    "https://app.example.com/workspace",
+			title:  "Welcome",
+			body:   `<form><input type="password" name="pw"></form>`,
+			status: 200,
+			want:   HandbackLogin,
+		},
+		{
+			name:   "login_endpoint_401",
+			url:    "https://app.example.com/login?token=secret123",
+			title:  "Sign in",
+			body:   "Please authenticate",
+			status: 401,
+			want:   HandbackLogin,
+		},
+		{
+			name:   "mfa_prompt",
+			url:    "https://app.example.com/challenge",
+			title:  "Two-Factor Authentication",
+			body:   "Enter the 6-digit code from your authenticator app.",
+			status: 200,
+			want:   HandbackMFA,
+		},
+		{
+			name:   "captcha_turnstile",
+			url:    "https://app.example.com/docs",
+			title:  "Just a moment...",
+			body:   `<div class="cf-turnstile"></div> Verify you are human.`,
+			status: 403,
+			want:   HandbackCAPTCHA,
+		},
+		{
+			name:   "antibot_429",
+			url:    "https://app.example.com/feed",
+			title:  "Access Denied",
+			body:   "Automated access blocked by bot detection.",
+			status: 429,
+			want:   HandbackAntiBot,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := DetectBrowserHandback(tc.url, tc.title, tc.body, tc.status)
+			if !ok || got != tc.want {
+				t.Fatalf("DetectBrowserHandback = (%q, %v), want (%q, true)", got, ok, tc.want)
+			}
+
+			store := newTestPolicyStore(t)
+			hub := NewOwnerControlHub(nil)
+			runner := &stubIsolatedRunner{
+				fn: func(_ context.Context, _, rawURL string) (IsolatedBrowserPage, error) {
+					return IsolatedBrowserPage{
+						URL:        rawURL,
+						Origin:     "https://app.example.com",
+						Title:      tc.title,
+						Text:       tc.body,
+						StatusCode: tc.status,
+						Source:     ProfileServerIsolated,
+					}, nil
+				},
+			}
+			mgr := NewBrowserSessionManager(store, hub, nil)
+			if _, err := mgr.RegisterConnection(BrowserConnectionConfig{
+				ConnectionID:   "browser:iso",
+				Profile:        ProfileServerIsolated,
+				AccountID:      "sandbox",
+				DisplayName:    "Isolated",
+				TargetID:       "iso-1",
+				IsolatedRunner: runner,
+			}); err != nil {
+				t.Fatal(err)
+			}
+			sess, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			_, err = mgr.FetchIsolatedPage(context.Background(), sess.ID, tc.url)
+			if !errors.Is(err, ErrHandbackRequired) {
+				t.Fatalf("FetchIsolatedPage = %v, want ErrHandbackRequired", err)
+			}
+			if runner.calls != 1 {
+				t.Fatalf("runner calls = %d, want 1 (must never retry/bypass anti-bot or auth gates)", runner.calls)
+			}
+			view, _ := mgr.Session(sess.ID)
+			if view.State != BrowserStateHandback || view.HandbackReason != tc.want {
+				t.Fatalf("session state = %+v, want handback/%s", view, tc.want)
+			}
+			if strings.Contains(view.HandbackURL, "secret123") {
+				t.Fatalf("HandbackURL leaked sensitive query parameter: %q", view.HandbackURL)
+			}
+		})
+	}
+}
+
+func TestBrowserFR3PreferAPIsAndFailClosedWorkflowReplay(t *testing.T) {
+	store := newTestPolicyStore(t)
+	hub := NewOwnerControlHub(nil)
+	runner := &stubIsolatedRunner{
+		fn: func(_ context.Context, _, rawURL string) (IsolatedBrowserPage, error) {
+			if strings.HasSuffix(rawURL, "/changed") {
+				return IsolatedBrowserPage{
+					URL:        rawURL,
+					Origin:     "https://docs.example.com",
+					Title:      "Redesigned Page",
+					Text:       "Totally different layout",
+					Anchors:    []string{"layout-v2"},
+					StatusCode: 200,
+					Source:     ProfileServerIsolated,
+				}, nil
+			}
+			return IsolatedBrowserPage{
+				URL:        rawURL,
+				Origin:     "https://docs.example.com",
+				Title:      "Release Page",
+				Text:       "Version 2.4 stable",
+				Anchors:    []string{"release-table-v1"},
+				StatusCode: 200,
+				Source:     ProfileServerIsolated,
+			}, nil
+		},
+	}
+	api := &stubAPIAdapter{
+		page: IsolatedBrowserPage{
+			Origin:     "https://api-docs.example.com",
+			Title:      "API Release Feed",
+			Text:       `{"version":"2.4"}`,
+			Anchors:    []string{"version"},
+			StatusCode: 200,
+		},
+	}
+
+	mgr := NewBrowserSessionManager(store, hub, nil)
+	if _, err := mgr.RegisterConnection(BrowserConnectionConfig{
+		ConnectionID:   "browser:iso",
+		Profile:        ProfileServerIsolated,
+		AccountID:      "sandbox",
+		DisplayName:    "Isolated",
+		TargetID:       "iso-1",
+		IsolatedRunner: runner,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.RegisterAPIAdapter("https://api-docs.example.com", api); err != nil {
+		t.Fatal(err)
+	}
+
+	sess, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mgr.CloseSession(sess.ID)
+
+	// 1. Prefer APIs over browser rendering.
+	resAPI, err := mgr.ReplayWorkflow(context.Background(), sess.ID, BrowserWorkflow{
+		ID:      "wf-api",
+		Name:    "Check API Feed",
+		Version: 1,
+		Origin:  "https://api-docs.example.com",
+		Steps: []BrowserWorkflowStep{
+			{Kind: BrowserStepNavigate, URL: "https://api-docs.example.com/v1/releases"},
+			{Kind: BrowserStepAssertAnchor, ExpectedAnchor: "version"},
+			{Kind: BrowserStepExtract},
+		},
+	})
+	if err != nil {
+		t.Fatalf("API workflow failed: %v", err)
+	}
+	if !resAPI.UsedAPI || api.calls != 1 || runner.calls != 0 {
+		t.Fatalf("expected API preference: usedAPI=%v apiCalls=%d runnerCalls=%d", resAPI.UsedAPI, api.calls, runner.calls)
+	}
+
+	// 2. Deterministic replay succeeds on matching UI anchor.
+	resOK, err := mgr.ReplayWorkflow(context.Background(), sess.ID, BrowserWorkflow{
+		ID:      "wf-ok",
+		Name:    "Check Release",
+		Version: 1,
+		Origin:  "https://docs.example.com",
+		Steps: []BrowserWorkflowStep{
+			{Kind: BrowserStepNavigate, URL: "https://docs.example.com/releases"},
+			{Kind: BrowserStepAssertAnchor, ExpectedAnchor: "release-table-v1"},
+			{Kind: BrowserStepExtract},
+		},
+	})
+	if err != nil || resOK.CompletedSteps != 3 {
+		t.Fatalf("matching workflow = (%+v, %v)", resOK, err)
+	}
+
+	// 3. Fail closed when UI layout changes (missing anchor).
+	if _, err := mgr.ReplayWorkflow(context.Background(), sess.ID, BrowserWorkflow{
+		ID:      "wf-changed",
+		Name:    "Check Release Changed",
+		Version: 1,
+		Origin:  "https://docs.example.com",
+		Steps: []BrowserWorkflowStep{
+			{Kind: BrowserStepNavigate, URL: "https://docs.example.com/changed"},
+			{Kind: BrowserStepAssertAnchor, ExpectedAnchor: "release-table-v1"},
+			{Kind: BrowserStepExtract},
+		},
+	}); !errors.Is(err, ErrWorkflowLayoutChanged) {
+		t.Fatalf("changed UI workflow = %v, want ErrWorkflowLayoutChanged", err)
+	}
+
+	// 4. Reject writes on general browsing workers.
+	if _, err := mgr.ReplayWorkflow(context.Background(), sess.ID, BrowserWorkflow{
+		ID:      "wf-write",
+		Name:    "Attempt Write",
+		Version: 1,
+		Origin:  "https://docs.example.com",
+		Steps: []BrowserWorkflowStep{
+			{Kind: BrowserStepNavigate, URL: "https://docs.example.com/releases"},
+			{Kind: BrowserStepWrite, Payload: "submit form"},
+		},
+	}); !errors.Is(err, ErrBrowserWriteRejected) {
+		t.Fatalf("write step on browser worker = %v, want ErrBrowserWriteRejected", err)
+	}
+}
+
+func TestBrowserExtensionSC3NodeSuite(t *testing.T) {
+	nodePath, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node not available in PATH")
+	}
+	cmd := exec.Command(nodePath, filepath.Join("extension", "extension_test.js"))
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("extension_test.js failed: %v\n%s", err, out)
+	}
+}
+
+func TestServerIsolatedHTTPBrowserSSRFRedirectAndHandback(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/ok":
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte(`<html><head><title>Public Docs</title></head><body><h1>Hello</h1><p>Safe text</p></body></html>`))
+		case "/login-form":
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte(`<html><head><title>Portal</title></head><body><form><input type="password" name="p"></form></body></html>`))
+		case "/captcha":
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte(`<html><head><title>Check</title></head><body><div class="cf-turnstile"></div>Verify you are human</body></html>`))
+		case "/redirect-other":
+			http.Redirect(w, r, "https://other.example.net/steal", http.StatusFound)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	srvAddr := srv.Listener.Addr().String()
+	fetcher := &webFetcher{
+		lookupIP: func(_ context.Context, _ string) ([]net.IPAddr, error) {
+			return []net.IPAddr{{IP: net.ParseIP("93.184.216.34")}}, nil
+		},
+		dialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, srvAddr)
+		},
+		tlsConfig: srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone(),
+	}
+	iso := &ServerIsolatedHTTPBrowser{Fetcher: fetcher}
+
+	// Non-public loopback URL must fail SSRF check immediately.
+	if _, err := iso.FetchIsolated(context.Background(), "", "https://127.0.0.1/secret"); err == nil {
+		t.Fatal("expected SSRF block for 127.0.0.1")
+	}
+
+	// Public HTTPS page extracts clean visible text.
+	page, err := iso.FetchIsolated(context.Background(), "", "https://docs.example.com/ok")
+	if err != nil {
+		t.Fatalf("FetchIsolated /ok: %v", err)
+	}
+	if page.Title != "Public Docs" || !strings.Contains(page.Text, "Safe text") {
+		t.Fatalf("unexpected page: %+v", page)
+	}
+
+	// Login password input triggers HandbackLogin without exposing body text.
+	lp, err := iso.FetchIsolated(context.Background(), "", "https://docs.example.com/login-form")
+	if !errors.Is(err, ErrHandbackRequired) || lp.HandbackReason != HandbackLogin || lp.Text != "" {
+		t.Fatalf("login form = (%+v, %v), want ErrHandbackRequired/login with empty text", lp, err)
+	}
+
+	// CAPTCHA page triggers HandbackCAPTCHA without bypass.
+	cp, err := iso.FetchIsolated(context.Background(), "", "https://docs.example.com/captcha")
+	if !errors.Is(err, ErrHandbackRequired) || cp.HandbackReason != HandbackCAPTCHA || cp.Text != "" {
+		t.Fatalf("captcha = (%+v, %v), want ErrHandbackRequired/captcha with empty text", cp, err)
+	}
+
+	// Cross-origin redirect is blocked (no silent target switch).
+	if _, err := iso.FetchIsolated(context.Background(), "", "https://docs.example.com/redirect-other"); !errors.Is(err, ErrTargetSwitchBlocked) {
+		t.Fatalf("cross-origin redirect = %v, want ErrTargetSwitchBlocked", err)
+	}
+}
+
+func TestBrowserSessionManagerHTTPHandler(t *testing.T) {
+	store := newTestPolicyStore(t)
+	now := time.Date(2026, 12, 18, 11, 15, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	hub := NewOwnerControlHub(clock)
+	broker, _ := newTestBrowserBroker(t, browserBrokerConfig{ControlGate: hub, Now: clock})
+
+	mgr := NewBrowserSessionManager(store, hub, clock)
+	if _, err := mgr.RegisterConnection(BrowserConnectionConfig{
+		ConnectionID: "browser:client",
+		Profile:      ProfileClientGranted,
+		AccountID:    "acct-http",
+		DisplayName:  "Chrome HTTP",
+		TargetID:     "chrome-http-1",
+		Broker:       broker,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h := mgr.Handler()
+
+	doReq := func(method, path, body string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, strings.NewReader(body))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+
+	// Fails closed before owner controls authorized.
+	if w := doReq(http.MethodPost, "/api/browser-sessions/grants", `{"grant_id":"g1","connection_id":"browser:client","account_id":"acct-http","target_id":"chrome-http-1","operation":"navigate","origin":"https://docs.example.com","revision":1}`); w.Code != http.StatusForbidden {
+		t.Fatalf("grant before owner auth = %d %s, want 403", w.Code, w.Body.String())
+	}
+
+	if _, err := hub.Authorize(OwnerControlAuthConfig{
+		OwnerID: "owner-1", ControlID: "ctrl-brw-http",
+		ActivityVisible: true, StopArmed: true, HandbackReady: true,
+		SelectedTarget: "chrome-http-1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if w := doReq(http.MethodPost, "/api/browser-sessions/grants", `{"grant_id":"g1","connection_id":"browser:client","account_id":"acct-http","target_id":"chrome-http-1","operation":"navigate","origin":"https://docs.example.com","revision":1}`); w.Code != http.StatusCreated {
+		t.Fatalf("grant = %d %s", w.Code, w.Body.String())
+	}
+	w := doReq(http.MethodPost, "/api/browser-sessions", `{"profile":"client_granted","connection_id":"browser:client","origin":"https://docs.example.com","operation":"navigate","explicit_task_request":true,"revision":1}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("open session = %d %s", w.Code, w.Body.String())
+	}
+	var view BrowserSessionView
+	if err := json.Unmarshal(w.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if w := doReq(http.MethodPost, "/api/browser-sessions/origins/revoke", `{"connection_id":"browser:client","origin":"https://docs.example.com","reason":"owner revoked"}`); w.Code != http.StatusOK {
+		t.Fatalf("revoke origin = %d %s", w.Code, w.Body.String())
+	}
+	if w := doReq(http.MethodGet, "/api/browser-sessions/"+view.ID, ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"revoked"`) {
+		t.Fatalf("session after revoke = %d %s", w.Code, w.Body.String())
+	}
+	if w := doReq(http.MethodPost, "/api/browser-sessions/connections/browser:client/replace", `{"account_id":"acct-http-2","display_name":"Chrome HTTP","target_id":"chrome-http-2"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"requires_reselection":true`) {
+		t.Fatalf("replace connection = %d %s", w.Code, w.Body.String())
+	}
+	if w := doReq(http.MethodGet, "/api/browser-sessions/activity", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "revoke_origin") {
+		t.Fatalf("activity = %d %s", w.Code, w.Body.String())
+	}
+}
+
+// Regression for P0 #2: heartbeat expiry inside browserBroker.submitResult while an active
+// BrowserSessionManager stop callback is registered MUST NOT self-deadlock on b.mu.
+func TestBrowserBrokerSubmitResultHeartbeatExpiryNoDeadlock(t *testing.T) {
+	store := newTestPolicyStore(t)
+	var clkMu sync.Mutex
+	now := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	clock := func() time.Time {
+		clkMu.Lock()
+		defer clkMu.Unlock()
+		return now
+	}
+	advance := func(d time.Duration) {
+		clkMu.Lock()
+		now = now.Add(d)
+		clkMu.Unlock()
+	}
+
+	hub := NewOwnerControlHub(clock)
+	if _, err := hub.Authorize(OwnerControlAuthConfig{
+		OwnerID:         "owner-1",
+		ControlID:       "ctrl-brw-hb",
+		ActivityVisible: true,
+		StopArmed:       true,
+		HandbackReady:   true,
+		SelectedTarget:  "chrome-hb",
+		HeartbeatTTL:    5 * time.Second,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	broker, srv := newTestBrowserBroker(t, browserBrokerConfig{
+		Now:            clock,
+		RequestTimeout: 30 * time.Second,
+	})
+	broker.SetControlGate(hub)
+
+	mgr := NewBrowserSessionManager(store, hub, clock)
+	if _, err := mgr.RegisterConnection(BrowserConnectionConfig{
+		ConnectionID: "browser:hb",
+		Profile:      ProfileClientGranted,
+		AccountID:    "acct-hb",
+		DisplayName:  "Chrome HB",
+		TargetID:     "chrome-hb",
+		Broker:       broker,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.GrantClientBrowser(BrowserGrantRequest{
+		GrantID:      "grant-brw-hb",
+		ConnectionID: "browser:hb",
+		AccountID:    "acct-hb",
+		TargetID:     "chrome-hb",
+		Operation:    "tab_search",
+		Origin:       "https://docs.example.com",
+		Revision:     1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:hb",
+		Origin:              "https://docs.example.com",
+		Operation:           "tab_search",
+		ExplicitTaskRequest: true,
+		Revision:            1,
+	})
+	if err != nil {
+		t.Fatalf("OpenSession: %v", err)
+	}
+
+	taskErrCh := make(chan error, 1)
+	go func() {
+		_, err := mgr.ExecuteClientTask(context.Background(), sess.ID, "quarterly roadmap", "")
+		taskErrCh <- err
+	}()
+
+	resp, raw := doBrowserHTTP(t, srv.Client(), http.MethodGet, srv.URL+"/api/browser/poll?wait=2", browserTestToken, nil, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("poll got %d, want 200", resp.StatusCode)
+	}
+	var job browserPollResponse
+	if err := json.Unmarshal(raw, &job); err != nil {
+		t.Fatal(err)
+	}
+
+	// Expire the owner heartbeat AFTER polling, BEFORE submitting the extension result!
+	advance(6 * time.Second)
+
+	type submitRes struct {
+		status int
+		body   string
+	}
+	submitCh := make(chan submitRes, 1)
+	go func() {
+		r, b := doBrowserHTTP(t, srv.Client(), http.MethodPost, srv.URL+"/api/browser/result", browserTestToken, browserResultPayload{
+			ID:         job.ID,
+			Generation: job.Generation,
+			Tabs: []browserTabResult{{
+				Title:   "Roadmap",
+				URL:     "https://docs.example.com/roadmap",
+				Origin:  "https://docs.example.com",
+				Excerpt: "Q4 milestones",
+			}},
+			PermittedOrigins: 1,
+		}, nil)
+		submitCh <- submitRes{status: r.StatusCode, body: string(b)}
+	}()
+
+	select {
+	case sr := <-submitCh:
+		if sr.status != http.StatusConflict || !strings.Contains(sr.body, "owner controls inactive") {
+			t.Fatalf("submitResult after heartbeat expiry = %d (%s), want 409 owner controls inactive", sr.status, sr.body)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("DEADLOCK: browserBroker.submitResult deadlocked on owner heartbeat expiry")
+	}
+
+	select {
+	case taskErr := <-taskErrCh:
+		if !errors.Is(taskErr, ErrControlLoss) && !errors.Is(taskErr, ErrOwnerStopped) && !errors.Is(taskErr, context.Canceled) {
+			t.Fatalf("ExecuteClientTask err = %v, want control loss/stop", taskErr)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("ExecuteClientTask did not unblock after heartbeat expiry")
+	}
+}
+
+// Regression for P1 #6: BrowserSessionManager.ReplaceConnection MUST update policy.Store's
+// ConnectionBinding.Account so subsequent grants and proposals bind to the new account.
+func TestBrowserReplaceConnectionUpdatesPolicyConnectionAccount(t *testing.T) {
+	store := newTestPolicyStore(t)
+	now := time.Date(2026, 12, 18, 9, 15, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+
+	if _, err := store.BindConnection("browser:acct", "acct-A", "Primary Calendar", "", ""); err != nil {
+		t.Fatalf("BindConnection: %v", err)
+	}
+	hub := NewOwnerControlHub(clock)
+	if _, err := hub.Authorize(OwnerControlAuthConfig{
+		OwnerID:         "owner-1",
+		ControlID:       "ctrl-brw-rep",
+		ActivityVisible: true,
+		StopArmed:       true,
+		HandbackReady:   true,
+		SelectedTarget:  "cal-A",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	broker, _ := newTestBrowserBroker(t, browserBrokerConfig{Now: clock})
+	broker.SetControlGate(hub)
+
+	mgr := NewBrowserSessionManager(store, hub, clock)
+	if _, err := mgr.RegisterConnection(BrowserConnectionConfig{
+		ConnectionID: "browser:acct",
+		Profile:      ProfileClientGranted,
+		AccountID:    "acct-A",
+		DisplayName:  "Primary Calendar",
+		TargetID:     "cal-A",
+		Broker:       broker,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.GrantClientBrowser(BrowserGrantRequest{
+		GrantID:      "grant-brw-A",
+		ConnectionID: "browser:acct",
+		AccountID:    "acct-A",
+		TargetID:     "cal-A",
+		Operation:    "navigate",
+		Origin:       "https://calendar.example.com",
+		Revision:     1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	gen2, err := mgr.ReplaceConnection("browser:acct", "acct-B", "Primary Calendar", "cal-B")
+	if err != nil {
+		t.Fatalf("ReplaceConnection: %v", err)
+	}
+	if gen2 != 2 {
+		t.Fatalf("gen2 = %d, want 2", gen2)
+	}
+	binding, ok := store.Connection("browser:acct")
+	if !ok || binding.Account != "acct-B" || binding.Generation != 2 {
+		t.Fatalf("policy ConnectionBinding after ReplaceConnection = %+v (ok=%v), want Account=acct-B Generation=2", binding, ok)
+	}
+
+	// Reselect target and issue fresh grant for acct-B -> must succeed against updated policy binding.
+	if err := hub.SelectTarget("ctrl-brw-rep", "cal-B"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.GrantClientBrowser(BrowserGrantRequest{
+		GrantID:      "grant-brw-B",
+		ConnectionID: "browser:acct",
+		AccountID:    "acct-B",
+		TargetID:     "cal-B",
+		Operation:    "navigate",
+		Origin:       "https://calendar.example.com",
+		Revision:     1,
+	}); err != nil {
+		t.Fatalf("GrantClientBrowser for acct-B after ReplaceConnection failed: %v", err)
+	}
+	if _, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:acct",
+		Origin:              "https://calendar.example.com",
+		Operation:           "navigate",
+		ExplicitTaskRequest: true,
+		Revision:            1,
+	}); err != nil {
+		t.Fatalf("OpenSession for acct-B after fresh grant failed: %v", err)
+	}
+}
+
+// Regression for P1 #11: tab_search (without openURL) MUST reject extension results from
+// origins other than req.targetOrigin, and failed GrantClientBrowser persistence MUST NOT
+// leave in-memory origin permissions or broker allowlist mutated.
+func TestBrowserTabSearchOriginScopeAndGrantPersistRollback(t *testing.T) {
+	store := newTestPolicyStore(t)
+	now := time.Date(2026, 12, 18, 9, 30, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+
+	hub := NewOwnerControlHub(clock)
+	if _, err := hub.Authorize(OwnerControlAuthConfig{
+		OwnerID:         "owner-1",
+		ControlID:       "ctrl-p11",
+		ActivityVisible: true,
+		StopArmed:       true,
+		HandbackReady:   true,
+		SelectedTarget:  "chrome-p11",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	broker, srv := newTestBrowserBroker(t, browserBrokerConfig{
+		Now:            clock,
+		RequestTimeout: 30 * time.Second,
+	})
+	broker.SetControlGate(hub)
+
+	mgr := NewBrowserSessionManager(store, hub, clock)
+	if _, err := mgr.RegisterConnection(BrowserConnectionConfig{
+		ConnectionID: "browser:p11",
+		Profile:      ProfileClientGranted,
+		AccountID:    "acct-p11",
+		DisplayName:  "Chrome P11",
+		TargetID:     "chrome-p11",
+		Broker:       broker,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Part 1: Failed policy.Store.GrantOwner (e.g. non-owner subject rejected by policy)
+	// MUST NOT mutate permittedOrigins, openOrigins, or broker revoked/allowed state.
+	if err := broker.RevokeOrigin("https://secret-bank.example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.GrantClientBrowser(BrowserGrantRequest{
+		GrantID:      "bad-grant",
+		ConnectionID: "browser:p11",
+		AccountID:    "acct-p11",
+		TargetID:     "chrome-p11",
+		Operation:    "navigate",
+		Origin:       "https://secret-bank.example.com",
+		Revision:     1,
+		Owner:        "untrusted-agent",
+	}); !errors.Is(err, policy.ErrDenied) {
+		t.Fatalf("GrantClientBrowser with non-owner = %v, want policy.ErrDenied", err)
+	}
+	mgr.mu.Lock()
+	c := mgr.conns["browser:p11"]
+	permLeaked := c.permittedOrigins["https://secret-bank.example.com"]
+	openLeaked := c.openOrigins["https://secret-bank.example.com"]
+	mgr.mu.Unlock()
+	if permLeaked || openLeaked {
+		t.Fatalf("failed GrantClientBrowser mutated in-memory origin permissions: permitted=%v open=%v", permLeaked, openLeaked)
+	}
+	broker.mu.Lock()
+	stillRevoked := broker.revokedOrigins["https://secret-bank.example.com"]
+	broker.mu.Unlock()
+	if !stillRevoked {
+		t.Fatal("failed GrantClientBrowser cleared broker revokedOrigins via premature AllowOrigin")
+	}
+
+	// Part 2: Grant tab_search ONLY for https://docs.example.com (no openURL).
+	if _, err := mgr.GrantClientBrowser(BrowserGrantRequest{
+		GrantID:      "grant-docs-search",
+		ConnectionID: "browser:p11",
+		AccountID:    "acct-p11",
+		TargetID:     "chrome-p11",
+		Operation:    "tab_search",
+		Origin:       "https://docs.example.com",
+		Revision:     1,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:p11",
+		Origin:              "https://docs.example.com",
+		Operation:           "tab_search",
+		ExplicitTaskRequest: true,
+		Revision:            1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	type taskOut struct {
+		text string
+		err  error
+	}
+	outCh := make(chan taskOut, 1)
+	go func() {
+		txt, err := mgr.ExecuteClientTask(context.Background(), sess.ID, "architecture notes", "")
+		outCh <- taskOut{text: txt, err: err}
+	}()
+
+	resp, raw := doBrowserHTTP(t, srv.Client(), http.MethodGet, srv.URL+"/api/browser/poll?wait=2", browserTestToken, nil, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("poll got %d, want 200", resp.StatusCode)
+	}
+	var job browserPollResponse
+	if err := json.Unmarshal(raw, &job); err != nil {
+		t.Fatal(err)
+	}
+
+	// Extension attempts to return a tab from a DIFFERENT origin (https://other.example.com) during tab_search -> 409!
+	badResp, badBody := doBrowserHTTP(t, srv.Client(), http.MethodPost, srv.URL+"/api/browser/result", browserTestToken, browserResultPayload{
+		ID:         job.ID,
+		Generation: job.Generation,
+		Tabs: []browserTabResult{{
+			Title:   "Private Inbox",
+			URL:     "https://other.example.com/inbox",
+			Origin:  "https://other.example.com",
+			Excerpt: "Confidential cross-origin leak",
+		}},
+		PermittedOrigins: 1,
+	}, nil)
+	if badResp.StatusCode != http.StatusConflict {
+		t.Fatalf("cross-origin tab_search result = %d (%s), want 409 Conflict", badResp.StatusCode, badBody)
+	}
+
+	// Legitimate matching-origin result for https://docs.example.com still succeeds!
+	okResp, okBody := doBrowserHTTP(t, srv.Client(), http.MethodPost, srv.URL+"/api/browser/result", browserTestToken, browserResultPayload{
+		ID:         job.ID,
+		Generation: job.Generation,
+		Tabs: []browserTabResult{{
+			Title:   "Architecture Notes",
+			URL:     "https://docs.example.com/arch",
+			Origin:  "https://docs.example.com",
+			Excerpt: "Scoped docs content",
+		}},
+		PermittedOrigins: 1,
+	}, nil)
+	if okResp.StatusCode != http.StatusOK {
+		t.Fatalf("matching-origin tab_search result = %d (%s), want 200", okResp.StatusCode, okBody)
+	}
+
+	out := <-outCh
+	if out.err != nil || !strings.Contains(out.text, "Scoped docs content") || strings.Contains(out.text, "Confidential cross-origin leak") {
+		t.Fatalf("unexpected ExecuteClientTask output: %+v", out)
+	}
+}
+
+// Regression for P1 #6: GrantClientBrowser and OpenSession must populate matching
+// Device and Origin fields on policy.Action when the connection binding pins them,
+// while still failing closed on mismatched origin or mutated device binding.
+func TestBrowserClientGrantBindsConnectionDeviceAndOrigin(t *testing.T) {
+	store := newTestPolicyStore(t)
+	now := time.Date(2026, 12, 18, 9, 45, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+
+	if _, err := store.BindConnection("browser:bound", "acct-A", "Work Chrome", "laptop-work", "https://calendar.example.com"); err != nil {
+		t.Fatalf("BindConnection pinned: %v", err)
+	}
+	if _, err := store.BindConnection("browser:devonly", "acct-D", "Dev Chrome", "laptop-dev", ""); err != nil {
+		t.Fatalf("BindConnection device-only: %v", err)
+	}
+
+	hub := NewOwnerControlHub(clock)
+	if _, err := hub.Authorize(OwnerControlAuthConfig{
+		OwnerID:         "owner-1",
+		ControlID:       "ctrl-bound-brw",
+		ActivityVisible: true,
+		StopArmed:       true,
+		HandbackReady:   true,
+		SelectedTarget:  "cal-bound-A",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	broker, _ := newTestBrowserBroker(t, browserBrokerConfig{Now: clock})
+	broker.SetControlGate(hub)
+
+	mgr := NewBrowserSessionManager(store, hub, clock)
+	if _, err := mgr.RegisterConnection(BrowserConnectionConfig{
+		ConnectionID: "browser:bound",
+		Profile:      ProfileClientGranted,
+		AccountID:    "acct-A",
+		DisplayName:  "Work Chrome",
+		TargetID:     "cal-bound-A",
+		Broker:       broker,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.RegisterConnection(BrowserConnectionConfig{
+		ConnectionID: "browser:devonly",
+		Profile:      ProfileClientGranted,
+		AccountID:    "acct-D",
+		DisplayName:  "Dev Chrome",
+		TargetID:     "dev-tab-1",
+		Broker:       broker,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Mismatched origin against pinned connection binding MUST fail closed with policy.ErrStale.
+	if _, err := mgr.GrantClientBrowser(BrowserGrantRequest{
+		GrantID:      "grant-wrong-origin",
+		ConnectionID: "browser:bound",
+		AccountID:    "acct-A",
+		TargetID:     "cal-bound-A",
+		Operation:    "navigate",
+		Origin:       "https://evil.example.com",
+		Revision:     1,
+	}); !errors.Is(err, policy.ErrStale) {
+		t.Fatalf("GrantClientBrowser with mismatched origin = %v, want policy.ErrStale", err)
+	}
+
+	// 2. Matching origin against pinned device+origin binding succeeds and binds Device+Origin.
+	act, err := mgr.GrantClientBrowser(BrowserGrantRequest{
+		GrantID:      "grant-pinned-ok",
+		ConnectionID: "browser:bound",
+		AccountID:    "acct-A",
+		TargetID:     "cal-bound-A",
+		Operation:    "navigate",
+		Origin:       "https://calendar.example.com",
+		Revision:     1,
+	})
+	if err != nil {
+		t.Fatalf("GrantClientBrowser matching pinned binding: %v", err)
+	}
+	if act.Device != "laptop-work" || act.Origin != "https://calendar.example.com" {
+		t.Fatalf("action Device/Origin = (%q, %q), want (laptop-work, https://calendar.example.com)", act.Device, act.Origin)
+	}
+	sess, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:bound",
+		Origin:              "https://calendar.example.com",
+		Operation:           "navigate",
+		ExplicitTaskRequest: true,
+		Revision:            1,
+	})
+	if err != nil {
+		t.Fatalf("OpenSession matching pinned binding: %v", err)
+	}
+
+	// 3. Changing the connection binding's Device invalidates active sessions and old grants.
+	if _, err := store.BindConnection("browser:bound", "acct-A", "Work Chrome", "laptop-other", "https://calendar.example.com"); err != nil {
+		t.Fatalf("rebind device: %v", err)
+	}
+	if _, err := mgr.ExecuteClientTask(context.Background(), sess.ID, "agenda", "https://calendar.example.com/day"); !errors.Is(err, policy.ErrStale) {
+		t.Fatalf("ExecuteClientTask after device rebind = %v, want policy.ErrStale", err)
+	}
+	if _, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:bound",
+		Origin:              "https://calendar.example.com",
+		Operation:           "navigate",
+		ExplicitTaskRequest: true,
+		Revision:            1,
+	}); !errors.Is(err, policy.ErrApprovalRequired) {
+		t.Fatalf("OpenSession after device rebind without fresh grant = %v, want policy.ErrApprovalRequired", err)
+	}
+
+	// 4. Device-only connection binding (empty Origin) works across granted origins.
+	if err := hub.SelectTarget("ctrl-bound-brw", "dev-tab-1"); err != nil {
+		t.Fatal(err)
+	}
+	devAct, err := mgr.GrantClientBrowser(BrowserGrantRequest{
+		GrantID:      "grant-devonly-ok",
+		ConnectionID: "browser:devonly",
+		AccountID:    "acct-D",
+		TargetID:     "dev-tab-1",
+		Operation:    "tab_search",
+		Origin:       "https://docs.example.com",
+		Revision:     1,
+	})
+	if err != nil {
+		t.Fatalf("GrantClientBrowser device-only binding: %v", err)
+	}
+	if devAct.Device != "laptop-dev" || devAct.Origin != "https://docs.example.com" {
+		t.Fatalf("device-only action Device/Origin = (%q, %q), want (laptop-dev, https://docs.example.com)", devAct.Device, devAct.Origin)
+	}
+	if _, err := mgr.OpenSession(context.Background(), BrowserSessionRequest{
+		Profile:             ProfileClientGranted,
+		ConnectionID:        "browser:devonly",
+		Origin:              "https://docs.example.com",
+		Operation:           "tab_search",
+		ExplicitTaskRequest: true,
+		Revision:            1,
+	}); err != nil {
+		t.Fatalf("OpenSession device-only binding: %v", err)
 	}
 }

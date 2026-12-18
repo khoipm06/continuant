@@ -6,7 +6,7 @@ import (
 )
 
 func TestMemoryOwnerBoundary(t *testing.T) {
-	st, err := openStore(t.TempDir(), time.Now)
+	st, err := openStore(testPrivateDir(t), time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}

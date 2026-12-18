@@ -5,7 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#0f5c6e" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#181a1e" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <title>Continuant</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/web/icon-192.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f5c6e'/%3E%3Ccircle cx='16' cy='16' r='7' fill='none' stroke='%23f5f4f0' stroke-width='2.6'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23f5f4f0'/%3E%3C/svg%3E">
   <style>
     :root {
@@ -582,6 +588,73 @@
       .btn { min-height: 40px; }
       .btn-sm { min-height: 36px; }
     }
+    /* View navigation & multimodal console */
+    .view-nav {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--border);
+    }
+    .view-tab {
+      appearance: none; border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+      border-radius: 999px; padding: 6px 13px; font: 550 0.84rem/1.2 var(--sans); cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: border-color 0.12s, background 0.12s, color 0.12s;
+    }
+    .view-tab:hover { border-color: var(--border-strong); color: var(--ink); }
+    .view-tab[aria-current="page"] {
+      background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); font-weight: 650;
+    }
+    .view-tab-count {
+      font-size: 0.72rem; font-variant-numeric: tabular-nums; padding: 1px 6px;
+      border-radius: 999px; background: var(--subtle); border: 1px solid var(--border); color: var(--muted);
+    }
+    .view-section[hidden] { display: none !important; }
+    .view-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; align-items: start; }
+    .view-stack { display: grid; gap: 20px; }
+
+    .media-bar {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px 16px; margin-bottom: 16px; box-shadow: var(--shadow-sm); display: grid; gap: 10px;
+    }
+    .media-bar-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .media-pills { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .media-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px;
+      font-size: 0.74rem; font-weight: 600; background: var(--subtle); border: 1px solid var(--border); color: var(--muted);
+    }
+    .media-pill--safe { background: var(--done-soft); color: var(--done-ink); border-color: var(--border); }
+    .media-pill--live { background: var(--run-soft); color: var(--run-ink); border-color: var(--accent); }
+    .media-pill--warn { background: var(--warn-soft); color: var(--warn-ink); border-color: var(--warn-border); }
+    .media-controls-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .media-preview-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .media-preview-card {
+      background: var(--subtle); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: grid; gap: 8px;
+    }
+    .media-video {
+      width: 100%; max-height: 200px; border-radius: 8px; background: #000; object-fit: contain;
+    }
+    .media-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .media-row {
+      padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--subtle);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .media-row-main { min-width: 0; flex: 1; display: grid; gap: 3px; }
+    .media-row-title { font-size: 0.88rem; font-weight: 600; overflow-wrap: anywhere; }
+    .media-row-meta { font-size: 0.76rem; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .control-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--subtle);
+    }
+    .control-banner--active { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn-ink); }
+    .control-banner--stopped { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
+    .inline-form-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .inline-form-row .input, .inline-form-row .select { flex: 1; min-width: 180px; }
+    .receipt-card {
+      padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--subtle); display: grid; gap: 8px;
+    }
+    .receipt-card--pending { border-left: 3px solid var(--warn-dot); background: var(--warn-soft); }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
     }
@@ -605,6 +678,7 @@
       </div>
       <div class="topbar-actions">
         <span id="sync-status" class="sync-pill">Connecting</span>
+        <button type="button" id="install-pwa-btn" class="btn btn-ghost btn-sm" hidden>Install app</button>
         <button type="button" id="global-pause-btn" class="btn btn-ghost btn-sm" aria-pressed="false" data-paused="false">Pause all</button>
         <button type="button" id="notify-btn" class="btn btn-ghost btn-sm" aria-pressed="false" hidden>Notify: Off</button>
         <button type="button" id="refresh-btn" class="btn btn-ghost btn-sm">Refresh</button>
@@ -637,6 +711,7 @@
           </div>
           <button type="submit" id="connect-btn" class="btn btn-primary btn-full">Connect</button>
         </form>
+        <button type="button" id="passkey-login-btn" class="btn btn-ghost btn-full" hidden style="margin-top:8px;">Sign in with passkey</button>
       </div>
     </section>
 
@@ -651,19 +726,73 @@
       <div id="console-banner" class="banner" role="alert" hidden></div>
       <div id="dictation-status" class="dictation-bar" role="status" aria-live="polite" hidden></div>
 
-      <div class="workspace">
-        <section class="panel-main" aria-labelledby="goals-heading">
-          <div class="section-head">
-            <div class="section-head-left">
-              <h1 id="goals-heading" tabindex="-1">Assistant feed</h1>
-              <span id="goal-total" class="count-pill" aria-label="Total items">0</span>
+      <nav id="view-nav" class="view-nav" aria-label="Console views">
+        <button type="button" id="nav-inbox" class="view-tab" data-view="inbox" aria-current="page">Inbox</button>
+        <button type="button" id="nav-tasks" class="view-tab" data-view="tasks">Tasks</button>
+        <button type="button" id="nav-memory" class="view-tab" data-view="memory">Memory</button>
+        <button type="button" id="nav-workspace" class="view-tab" data-view="workspace">Workspace</button>
+        <button type="button" id="nav-activity" class="view-tab" data-view="activity">Activity</button>
+        <button type="button" id="nav-connections" class="view-tab" data-view="connections">Connections</button>
+      </nav>
+
+      <div id="view-inbox" class="view-section" data-view-panel="inbox">
+        <section id="media-bar" class="media-bar" aria-label="Multimodal conversation controls">
+          <div class="media-bar-top">
+            <div class="media-pills">
+              <span id="media-raw-pill" class="media-pill media-pill--safe">No raw recording</span>
+              <span id="media-device-pill" class="media-pill">Device: Web console</span>
+              <span id="media-track-pill" class="media-pill">Live capture: Off</span>
+              <span id="media-takeover-pill" class="media-pill">Takeover: Handback</span>
+            </div>
+            <div class="media-controls-row">
+              <button type="button" id="media-speak-latest-btn" class="btn btn-ghost btn-xs">Speak latest</button>
+              <button type="button" id="media-interrupt-speech-btn" class="btn btn-ghost btn-xs">Interrupt speech</button>
+              <button type="button" id="media-camera-btn" class="btn btn-ghost btn-xs" aria-pressed="false">Camera</button>
+              <button type="button" id="media-screen-btn" class="btn btn-ghost btn-xs" aria-pressed="false">Share screen</button>
+              <button type="button" id="media-upload-btn" class="btn btn-ghost btn-xs">Upload file</button>
+              <input id="media-upload-input" type="file" accept="image/png,image/jpeg,image/webp,application/pdf,text/plain,text/markdown,text/csv,application/json" hidden>
+              <button type="button" id="media-quick-stop-btn" class="btn btn-danger-outline btn-xs" hidden>Stop live media</button>
             </div>
           </div>
-          <div id="filter-bar" class="filter-bar" role="group" aria-label="Filter items by state"></div>
-          <div id="goals-container" class="goal-list"></div>
+          <div id="media-status-banner" class="banner" role="status" aria-live="polite" hidden></div>
+          <div id="media-preview-grid" class="media-preview-grid" hidden>
+            <div id="media-camera-card" class="media-preview-card" hidden>
+              <div class="side-card-head">
+                <span class="block-label">Camera preview (not recorded)</span>
+                <div class="action-group">
+                  <button type="button" id="media-camera-snapshot-btn" class="btn btn-ghost btn-xs">Attach snapshot</button>
+                  <button type="button" id="media-camera-stop-btn" class="btn btn-danger-outline btn-xs">Stop camera</button>
+                </div>
+              </div>
+              <video id="media-camera-video" class="media-video" muted playsinline autoplay></video>
+            </div>
+            <div id="media-screen-card" class="media-preview-card" hidden>
+              <div class="side-card-head">
+                <span class="block-label">Screenshare preview (not recorded)</span>
+                <div class="action-group">
+                  <button type="button" id="media-screen-snapshot-btn" class="btn btn-ghost btn-xs">Attach frame</button>
+                  <button type="button" id="media-screen-stop-btn" class="btn btn-danger-outline btn-xs">Stop sharing</button>
+                </div>
+              </div>
+              <video id="media-screen-video" class="media-video" muted playsinline autoplay></video>
+            </div>
+          </div>
+          <ul id="media-inbox-attachments" class="media-list" aria-label="Attached files" hidden></ul>
         </section>
 
-        <section id="composer-panel" class="panel-composer side-card" aria-labelledby="composer-heading">
+        <div class="workspace">
+          <section class="panel-main" aria-labelledby="goals-heading">
+            <div class="section-head">
+              <div class="section-head-left">
+                <h1 id="goals-heading" tabindex="-1">Assistant feed</h1>
+                <span id="goal-total" class="count-pill" aria-label="Total items">0</span>
+              </div>
+            </div>
+            <div id="filter-bar" class="filter-bar" role="group" aria-label="Filter items by state"></div>
+            <div id="goals-container" class="goal-list"></div>
+          </section>
+
+          <section id="composer-panel" class="panel-composer side-card" aria-labelledby="composer-heading">
           <div class="side-card-head">
             <h2 id="composer-heading">Ask Continuant</h2>
           </div>
@@ -741,30 +870,37 @@
             <button type="submit" id="create-btn" class="btn btn-primary btn-full">Ask</button>
           </form>
         </section>
+        </div>
+      </div>
 
-        <section id="profile-panel" class="panel-profile side-card" aria-labelledby="profile-heading">
-          <div class="side-card-head">
-            <h2 id="profile-heading">Standing profile</h2>
+      <section id="view-tasks" class="view-section view-stack" data-view-panel="tasks" aria-labelledby="tasks-heading" hidden>
+        <div class="section-head">
+          <div class="section-head-left">
+            <h1 id="tasks-heading" tabindex="-1">Tasks &amp; commitments</h1>
+            <span id="tasks-total" class="count-pill">0</span>
           </div>
-          <p class="side-lead">Owner preferences applied across requests, kept separate from external sources.</p>
-          <div id="profile-error" class="banner banner--error" role="alert" hidden></div>
-          <form id="profile-form" autocomplete="off" novalidate>
-            <div class="field">
-              <label for="profile-input">Preferences &amp; instructions</label>
-              <textarea id="profile-input" name="profile" class="textarea textarea--profile" rows="4" autocomplete="off" aria-describedby="profile-byte-count" placeholder="e.g., Keep answers concise, use metric units and 24-hour times."></textarea>
-              <div class="profile-meta">
-                <span id="profile-byte-count">0 / 4096 bytes</span>
-                <span id="profile-status" class="profile-status"></span>
-              </div>
+          <button type="button" id="tasks-new-scheduled-btn" class="btn btn-primary btn-sm">New scheduled task</button>
+        </div>
+        <div class="view-grid">
+          <section class="side-card" aria-labelledby="scheduled-tasks-heading">
+            <div class="side-card-head">
+              <h2 id="scheduled-tasks-heading">Scheduled responsibilities</h2>
             </div>
-            <div class="profile-actions">
-              <button type="submit" id="profile-save-btn" class="btn btn-primary btn-sm">Save profile</button>
-              <button type="button" id="profile-clear-btn" class="btn btn-ghost btn-sm">Clear</button>
+            <p class="side-lead">Recurring checks that keep running on the server even when this console is closed.</p>
+            <ul id="tasks-scheduled-list" class="media-list"></ul>
+          </section>
+          <section class="side-card" aria-labelledby="due-commitments-heading">
+            <div class="side-card-head">
+              <h2 id="due-commitments-heading">Due commitments</h2>
             </div>
-          </form>
-        </section>
+            <p class="side-lead">Workspace notes with due dates from the active workspace.</p>
+            <ul id="tasks-due-list" class="media-list"></ul>
+          </section>
+        </div>
+      </section>
 
-        <section id="memory-panel" class="panel-memory side-card" aria-labelledby="memory-heading">
+      <section id="view-memory" class="view-section view-stack" data-view-panel="memory" aria-labelledby="memory-heading" hidden>
+        <section id="memory-panel" class="side-card" aria-labelledby="memory-heading">
           <div class="side-card-head">
             <div class="section-head-left">
               <h2 id="memory-heading">Workspace memory</h2>
@@ -828,7 +964,180 @@
             </form>
           </div>
         </section>
-      </div>
+      </section>
+
+      <section id="view-workspace" class="view-section view-stack" data-view-panel="workspace" aria-labelledby="workspace-heading" hidden>
+        <div class="section-head">
+          <div class="section-head-left">
+            <h1 id="workspace-heading" tabindex="-1">Workspace</h1>
+          </div>
+        </div>
+        <div class="view-grid">
+          <section id="profile-panel" class="side-card" aria-labelledby="profile-heading">
+            <div class="side-card-head">
+              <h2 id="profile-heading">Standing profile</h2>
+            </div>
+            <p class="side-lead">Owner preferences applied across requests, kept separate from external sources.</p>
+            <div id="profile-error" class="banner banner--error" role="alert" hidden></div>
+            <form id="profile-form" autocomplete="off" novalidate>
+              <div class="field">
+                <label for="profile-input">Preferences &amp; instructions</label>
+                <textarea id="profile-input" name="profile" class="textarea textarea--profile" rows="4" autocomplete="off" aria-describedby="profile-byte-count" placeholder="e.g., Keep answers concise, use metric units and 24-hour times."></textarea>
+                <div class="profile-meta">
+                  <span id="profile-byte-count">0 / 4096 bytes</span>
+                  <span id="profile-status" class="profile-status"></span>
+                </div>
+              </div>
+              <div class="profile-actions">
+                <button type="submit" id="profile-save-btn" class="btn btn-primary btn-sm">Save profile</button>
+                <button type="button" id="profile-clear-btn" class="btn btn-ghost btn-sm">Clear</button>
+              </div>
+            </form>
+          </section>
+
+          <section id="attachments-panel" class="side-card" aria-labelledby="attachments-heading">
+            <div class="side-card-head">
+              <h2 id="attachments-heading">Attachments &amp; upload fallback</h2>
+              <button type="button" id="workspace-upload-btn" class="btn btn-ghost btn-xs">Upload file</button>
+            </div>
+            <p class="side-lead">Explicit owner uploads and single snapshots. Continuous raw audio/video recording stays off by default.</p>
+            <ul id="workspace-attachments-list" class="media-list"></ul>
+          </section>
+        </div>
+
+        <section id="transcripts-panel" class="side-card" aria-labelledby="transcripts-heading">
+          <div class="side-card-head">
+            <h2 id="transcripts-heading">Persisted transcripts &amp; outcomes</h2>
+          </div>
+          <p class="side-lead">Text transcripts and outcomes persisted without storing raw camera, screen, or microphone streams.</p>
+          <ul id="workspace-transcripts-list" class="media-list"></ul>
+        </section>
+      </section>
+
+      <section id="view-activity" class="view-section view-stack" data-view-panel="activity" aria-labelledby="activity-heading" hidden>
+        <div class="section-head">
+          <div class="section-head-left">
+            <h1 id="activity-heading" tabindex="-1">Activity &amp; live controls</h1>
+          </div>
+          <button type="button" id="media-stop-all-btn" class="btn btn-danger btn-sm">Stop all</button>
+        </div>
+
+        <div id="controls-banner" class="banner" role="alert" hidden></div>
+
+        <section class="side-card" aria-labelledby="takeover-heading">
+          <div class="side-card-head">
+            <h2 id="takeover-heading">Live takeover &amp; handback</h2>
+          </div>
+          <p class="side-lead">Remote input starts off. Select a verified target explicitly before taking over, or hand back immediately at any time.</p>
+          <div id="takeover-status-box" class="control-banner">
+            <div>
+              <strong id="takeover-mode-label">Stopped / Handback</strong>
+              <p id="takeover-detail" class="hint">No remote input active.</p>
+            </div>
+            <button type="button" id="takeover-handback-btn" class="btn btn-warn btn-sm">Handback / Stop control</button>
+          </div>
+          <div class="field" style="margin-top: 12px;">
+            <label for="takeover-target-select">Target selection (bound to connection generation)</label>
+            <div class="inline-form-row">
+              <select id="takeover-target-select" class="select"></select>
+              <button type="button" id="takeover-select-btn" class="btn btn-ghost btn-sm">Select target</button>
+              <button type="button" id="takeover-start-btn" class="btn btn-primary btn-sm">Start takeover</button>
+            </div>
+            <p id="takeover-passkey-hint" class="hint">If passkeys are registered, starting takeover prompts for passkey verification.</p>
+          </div>
+        </section>
+
+        <div class="view-grid">
+          <section class="side-card" aria-labelledby="receipts-heading">
+            <div class="side-card-head">
+              <h2 id="receipts-heading">Dispatch receipts &amp; reconciliation</h2>
+            </div>
+            <p class="side-lead">Uncertain outcomes appear as “Delivery unconfirmed” and never auto-retry without provider evidence.</p>
+            <ul id="receipts-list" class="media-list"></ul>
+          </section>
+
+          <section class="side-card" aria-labelledby="audit-heading">
+            <div class="side-card-head">
+              <h2 id="audit-heading">Recent activity</h2>
+            </div>
+            <p class="side-lead">Media track closures, handoffs, stops, push deliveries, and security control events.</p>
+            <ul id="activity-list" class="media-list"></ul>
+          </section>
+        </div>
+      </section>
+
+      <section id="view-connections" class="view-section view-stack" data-view-panel="connections" aria-labelledby="connections-heading" hidden>
+        <div class="section-head">
+          <div class="section-head-left">
+            <h1 id="connections-heading" tabindex="-1">Connections, Push &amp; Passkeys</h1>
+          </div>
+        </div>
+        <div id="connections-banner" class="banner" role="alert" hidden></div>
+
+        <div class="view-grid">
+          <section class="side-card" aria-labelledby="paired-connections-heading">
+            <div class="side-card-head">
+              <h2 id="paired-connections-heading">Paired targets &amp; device handoff</h2>
+            </div>
+            <p class="side-lead">Switch devices mid-task without losing text context. Active camera and screen tracks close automatically on handoff.</p>
+            <div class="field">
+              <label for="device-label-input">This device label</label>
+              <div class="inline-form-row">
+                <input id="device-label-input" type="text" class="input input-sm" value="Web console" autocomplete="off" placeholder="e.g., Phone PWA or Laptop">
+                <button type="button" id="device-handoff-btn" class="btn btn-primary btn-sm">Switch device here</button>
+              </div>
+              <p id="device-handoff-status" class="hint">Text conversation continues across devices; raw recordings are never created.</p>
+            </div>
+            <ul id="connections-list" class="media-list"></ul>
+          </section>
+
+          <section class="side-card" aria-labelledby="push-heading">
+            <div class="side-card-head">
+              <h2 id="push-heading">Private Web Push</h2>
+            </div>
+            <p class="side-lead">Deliver private alerts while this console is closed. Lock-screen previews stay hidden by default.</p>
+            <div id="push-status-banner" class="banner" role="status" hidden></div>
+            <div class="media-controls-row" style="margin-bottom: 12px;">
+              <button type="button" id="push-subscribe-btn" class="btn btn-primary btn-sm">Enable private push</button>
+              <button type="button" id="push-test-btn" class="btn btn-ghost btn-sm">Send test push</button>
+            </div>
+            <div class="check-card" style="margin-bottom: 12px;">
+              <label class="check-row" for="push-lockscreen-optin">
+                <input id="push-lockscreen-optin" type="checkbox" class="check-input" autocomplete="off">
+                <span class="check-label">Opt in to lock-screen message previews (off by default)</span>
+              </label>
+              <p class="hint check-hint">Leave unchecked to show only a generic private alert on lock screens.</p>
+            </div>
+            <form id="push-quiet-form" class="field" autocomplete="off" novalidate>
+              <label class="check-row" for="push-quiet-enabled">
+                <input id="push-quiet-enabled" type="checkbox" class="check-input">
+                <span class="check-label">Quiet hours (UTC) — hold important alerts, allow critical only</span>
+              </label>
+              <div class="inline-form-row" style="margin-top: 8px;">
+                <input id="push-quiet-start" type="number" min="0" max="23" value="22" class="input input-sm" aria-label="Quiet hours start UTC">
+                <input id="push-quiet-end" type="number" min="0" max="23" value="7" class="input input-sm" aria-label="Quiet hours end UTC">
+                <button type="submit" id="push-quiet-save-btn" class="btn btn-ghost btn-xs">Save quiet hours</button>
+              </div>
+            </form>
+            <p id="push-policy-hint" class="hint">External push transport stays disabled until explicitly enabled on the server.</p>
+            <ul id="push-subs-list" class="media-list" style="margin-top: 10px;"></ul>
+          </section>
+        </div>
+
+        <section class="side-card" aria-labelledby="passkey-heading">
+          <div class="side-card-head">
+            <h2 id="passkey-heading">Passkey security controls (WebAuthn ES256)</h2>
+          </div>
+          <p class="side-lead">Register a hardware or platform passkey to step-up verify live takeover and sensitive control changes.</p>
+          <div id="passkey-status-banner" class="banner" role="status" hidden></div>
+          <div class="inline-form-row" style="margin-bottom: 12px;">
+            <input id="passkey-label-input" type="text" class="input input-sm" autocomplete="off" placeholder="Passkey label (e.g., Security key)">
+            <button type="button" id="passkey-register-btn" class="btn btn-primary btn-sm">Register passkey</button>
+            <button type="button" id="passkey-verify-btn" class="btn btn-ghost btn-sm">Verify passkey</button>
+          </div>
+          <ul id="passkeys-list" class="media-list"></ul>
+        </section>
+      </section>
     </div>
   </main>
 
@@ -857,6 +1166,8 @@
 
       // All session credentials and private UI state live strictly in closure memory.
       let sessionToken = "";
+      let authMethod = "none";
+      let sessionCsrf = "";
       let goals = [];
       let serverSettings = defaultSettings();
       let composerMode = "once";
@@ -904,7 +1215,61 @@
       let memoryInputSeq = 0;
       let memoryFetchSeq = 0;
 
+      // PWA, multimodal conversation, Web Push, and secure controls state (closure memory only)
+      const VALID_VIEWS = ["inbox", "tasks", "memory", "workspace", "activity", "connections"];
+      let activeView = "inbox";
+      let deferredInstallPrompt = null;
+      let swRegistration = null;
+      let localDeviceId = "dev-" + Math.random().toString(36).slice(2, 10);
+      let activeMediaSessionId = "";
+      let cameraStream = null;
+      let screenStream = null;
+      let isSpeaking = false;
+      let mediaState = defaultMediaState();
+      let controlsState = defaultControlsState();
+      let pushConfig = defaultPushConfig();
+      let lastPasskeyAssertionId = "";
+      let lastPasskeyAssertionPurpose = "";
+
       const textEncoder = typeof TextEncoder === "function" ? new TextEncoder() : null;
+
+      function defaultMediaState() {
+        return {
+          available: false,
+          raw_recording_default: false,
+          upload_max_bytes: 2097152,
+          sessions: [],
+          transcripts: [],
+          attachments: []
+        };
+      }
+
+      function defaultControlsState() {
+        return {
+          available: false,
+          emergency_stopped: false,
+          remote_input_enabled: false,
+          passkey_required: false,
+          takeover: { active: false, mode: "handback", target_id: "", target_label: "", connection_id: "", generation: 0, reason: "" },
+          targets: [],
+          passkeys: [],
+          receipts: [],
+          activity: []
+        };
+      }
+
+      function defaultPushConfig() {
+        return {
+          available: false,
+          vapid_public_key: "",
+          external_push_allowed: false,
+          dispatch_enabled: false,
+          lockscreen_preview_default: false,
+          quiet_hours: { enabled: false, start_hour: 22, end_hour: 7 },
+          subscriptions: [],
+          recent: []
+        };
+      }
 
       function defaultSettings() {
         return {
@@ -932,6 +1297,7 @@
         tokenInput: $("token-input"),
         toggleTokenBtn: $("toggle-token-btn"),
         connectBtn: $("connect-btn"),
+        passkeyLoginBtn: $("passkey-login-btn"),
         consoleView: $("console-view"),
         globalPauseBanner: $("global-pause-banner"),
         globalResumeInlineBtn: $("global-resume-inline-btn"),
@@ -991,7 +1357,76 @@
         memoryAddBtn: $("memory-add-btn"),
         dictationDisclosure: $("dictation-disclosure"),
         dictationCancelBtn: $("dictation-cancel-btn"),
-        dictationAcceptBtn: $("dictation-accept-btn")
+        dictationAcceptBtn: $("dictation-accept-btn"),
+        installPwaBtn: $("install-pwa-btn"),
+        viewNav: $("view-nav"),
+        viewInbox: $("view-inbox"),
+        viewTasks: $("view-tasks"),
+        viewMemory: $("view-memory"),
+        viewWorkspace: $("view-workspace"),
+        viewActivity: $("view-activity"),
+        viewConnections: $("view-connections"),
+        tasksTotal: $("tasks-total"),
+        tasksNewScheduledBtn: $("tasks-new-scheduled-btn"),
+        tasksScheduledList: $("tasks-scheduled-list"),
+        tasksDueList: $("tasks-due-list"),
+        mediaRawPill: $("media-raw-pill"),
+        mediaDevicePill: $("media-device-pill"),
+        mediaTrackPill: $("media-track-pill"),
+        mediaTakeoverPill: $("media-takeover-pill"),
+        mediaSpeakLatestBtn: $("media-speak-latest-btn"),
+        mediaInterruptSpeechBtn: $("media-interrupt-speech-btn"),
+        mediaCameraBtn: $("media-camera-btn"),
+        mediaScreenBtn: $("media-screen-btn"),
+        mediaUploadBtn: $("media-upload-btn"),
+        mediaUploadInput: $("media-upload-input"),
+        mediaQuickStopBtn: $("media-quick-stop-btn"),
+        mediaStatusBanner: $("media-status-banner"),
+        mediaPreviewGrid: $("media-preview-grid"),
+        mediaCameraCard: $("media-camera-card"),
+        mediaCameraVideo: $("media-camera-video"),
+        mediaCameraSnapshotBtn: $("media-camera-snapshot-btn"),
+        mediaCameraStopBtn: $("media-camera-stop-btn"),
+        mediaScreenCard: $("media-screen-card"),
+        mediaScreenVideo: $("media-screen-video"),
+        mediaScreenSnapshotBtn: $("media-screen-snapshot-btn"),
+        mediaScreenStopBtn: $("media-screen-stop-btn"),
+        mediaInboxAttachments: $("media-inbox-attachments"),
+        workspaceUploadBtn: $("workspace-upload-btn"),
+        workspaceAttachmentsList: $("workspace-attachments-list"),
+        workspaceTranscriptsList: $("workspace-transcripts-list"),
+        mediaStopAllBtn: $("media-stop-all-btn"),
+        controlsBanner: $("controls-banner"),
+        takeoverStatusBox: $("takeover-status-box"),
+        takeoverModeLabel: $("takeover-mode-label"),
+        takeoverDetail: $("takeover-detail"),
+        takeoverHandbackBtn: $("takeover-handback-btn"),
+        takeoverTargetSelect: $("takeover-target-select"),
+        takeoverSelectBtn: $("takeover-select-btn"),
+        takeoverStartBtn: $("takeover-start-btn"),
+        takeoverPasskeyHint: $("takeover-passkey-hint"),
+        receiptsList: $("receipts-list"),
+        activityList: $("activity-list"),
+        connectionsBanner: $("connections-banner"),
+        deviceLabelInput: $("device-label-input"),
+        deviceHandoffBtn: $("device-handoff-btn"),
+        deviceHandoffStatus: $("device-handoff-status"),
+        connectionsList: $("connections-list"),
+        pushStatusBanner: $("push-status-banner"),
+        pushSubscribeBtn: $("push-subscribe-btn"),
+        pushTestBtn: $("push-test-btn"),
+        pushLockscreenOptIn: $("push-lockscreen-optin"),
+        pushQuietForm: $("push-quiet-form"),
+        pushQuietEnabled: $("push-quiet-enabled"),
+        pushQuietStart: $("push-quiet-start"),
+        pushQuietEnd: $("push-quiet-end"),
+        pushPolicyHint: $("push-policy-hint"),
+        pushSubsList: $("push-subs-list"),
+        passkeyStatusBanner: $("passkey-status-banner"),
+        passkeyLabelInput: $("passkey-label-input"),
+        passkeyRegisterBtn: $("passkey-register-btn"),
+        passkeyVerifyBtn: $("passkey-verify-btn"),
+        passkeysList: $("passkeys-list")
       };
 
       // Safe text-only DOM builder (never interprets HTML).
@@ -1644,12 +2079,21 @@
       }
 
       function clearPrivateState() {
+        stopAllLocalMedia({ silent: true });
         stopDictation({ abort: true });
         closeDictationDisclosure(false);
         dictationDisclosureAccepted = false;
         closeActiveNotifications();
         revokeAllBlobUrls();
         sessionToken = "";
+        authMethod = "none";
+        sessionCsrf = "";
+        activeMediaSessionId = "";
+        mediaState = defaultMediaState();
+        controlsState = defaultControlsState();
+        pushConfig = defaultPushConfig();
+        lastPasskeyAssertionId = "";
+        lastPasskeyAssertionPurpose = "";
         goals = [];
         serverSettings = defaultSettings();
         activeFilter = "all";
@@ -1741,6 +2185,23 @@
         showBanner(el.formError, "");
         showBanner(el.profileError, "");
         showBanner(el.authBanner, "");
+        showBanner(el.mediaStatusBanner, "");
+        showBanner(el.controlsBanner, "");
+        showBanner(el.connectionsBanner, "");
+        showBanner(el.pushStatusBanner, "");
+        showBanner(el.passkeyStatusBanner, "");
+        if (el.pushLockscreenOptIn) el.pushLockscreenOptIn.checked = false;
+        if (el.mediaInboxAttachments) { el.mediaInboxAttachments.replaceChildren(); el.mediaInboxAttachments.hidden = true; }
+        if (el.workspaceAttachmentsList) el.workspaceAttachmentsList.replaceChildren();
+        if (el.workspaceTranscriptsList) el.workspaceTranscriptsList.replaceChildren();
+        if (el.tasksScheduledList) el.tasksScheduledList.replaceChildren();
+        if (el.tasksDueList) el.tasksDueList.replaceChildren();
+        if (el.receiptsList) el.receiptsList.replaceChildren();
+        if (el.activityList) el.activityList.replaceChildren();
+        if (el.connectionsList) el.connectionsList.replaceChildren();
+        if (el.pushSubsList) el.pushSubsList.replaceChildren();
+        if (el.passkeysList) el.passkeysList.replaceChildren();
+        updateMediaIndicators();
       }
 
       function enterAuthView(msg, kind, opts) {
@@ -1760,7 +2221,12 @@
         el.consoleView.hidden = false;
         updateNotifyButton();
         updateDictationVisibility();
+        setActiveView(parseHashView() || activeView || "inbox", { skipFocus: true });
         el.goalsHeading.focus();
+      }
+
+      function isAuthenticated() {
+        return Boolean(sessionToken) || authMethod === "passkey";
       }
 
       function handleUnauthorized(msg) {
@@ -1770,24 +2236,31 @@
 
       async function apiRequest(path, options) {
         const opts = options || {};
+        const method = opts.method || "GET";
         const token = opts.token !== undefined ? opts.token : sessionToken;
-        if (!token) {
+        const usePasskeyCookie = !token && (opts.useCookie === true || authMethod === "passkey");
+        if (!token && !usePasskeyCookie) {
           const e = new Error("Not authenticated.");
           e.status = 401;
           throw e;
         }
-        const headers = { "Authorization": "Bearer " + token, "Accept": "application/json" };
+        const headers = { "Accept": "application/json" };
+        if (token) {
+          headers["Authorization"] = "Bearer " + token;
+        } else if (usePasskeyCookie && sessionCsrf && method !== "GET" && method !== "HEAD") {
+          headers["X-Continuant-CSRF"] = sessionCsrf;
+        }
         let body;
         if (opts.json !== undefined) {
           headers["Content-Type"] = "application/json";
           body = JSON.stringify(opts.json);
         }
         const res = await fetch(path, {
-          method: opts.method || "GET",
+          method: method,
           headers: headers,
           body: body,
           cache: "no-store",
-          credentials: "omit",
+          credentials: usePasskeyCookie ? "same-origin" : "omit",
           signal: opts.signal
         });
         let text = "";
@@ -1811,6 +2284,1087 @@
         } catch (err) {
           if (err && err.status === 404) return defaultSettings();
           throw err;
+        }
+      }
+
+      async function fetchOptionalJSON(path, fallbackFn, opts) {
+        try {
+          const data = await apiRequest(path, opts);
+          if (data && typeof data === "object") {
+            return Object.assign(fallbackFn(), data, { available: true });
+          }
+          return fallbackFn();
+        } catch (err) {
+          if (err && err.status === 404) return fallbackFn();
+          throw err;
+        }
+      }
+
+      // --- PWA navigation, install prompt, and Service Worker registration ---
+      function parseHashView() {
+        const hash = (window.location && typeof window.location.hash === "string") ? window.location.hash : "";
+        const m = /^#view=([a-z]+)$/i.exec(hash.trim());
+        if (!m) return "";
+        const v = m[1].toLowerCase();
+        return VALID_VIEWS.indexOf(v) !== -1 ? v : "";
+      }
+
+      function setActiveView(view, opts) {
+        const next = VALID_VIEWS.indexOf(view) !== -1 ? view : "inbox";
+        activeView = next;
+        const panels = {
+          inbox: el.viewInbox,
+          tasks: el.viewTasks,
+          memory: el.viewMemory,
+          workspace: el.viewWorkspace,
+          activity: el.viewActivity,
+          connections: el.viewConnections
+        };
+        VALID_VIEWS.forEach(function (v) {
+          if (panels[v]) panels[v].hidden = v !== next;
+        });
+        document.querySelectorAll("[data-view]").forEach(function (btn) {
+          const isCurrent = btn.getAttribute("data-view") === next;
+          if (isCurrent) btn.setAttribute("aria-current", "page");
+          else btn.removeAttribute("aria-current");
+        });
+        if (next === "tasks") renderTasksView();
+        else if (next === "workspace") renderWorkspaceView();
+        else if (next === "activity") renderActivityView();
+        else if (next === "connections") renderConnectionsView();
+        if (!(opts && opts.skipFocus)) {
+          const headingId = next === "inbox" ? "goals-heading" : next + "-heading";
+          const heading = $(headingId);
+          if (heading && typeof heading.focus === "function") heading.focus();
+        }
+      }
+
+      async function registerPWA() {
+        if (typeof navigator === "undefined" || !navigator.serviceWorker || typeof navigator.serviceWorker.register !== "function") {
+          return null;
+        }
+        try {
+          swRegistration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+          return swRegistration;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      // --- Multimodal conversation: interruptible speech, camera, screenshare, attachments, handoff ---
+      // Raw continuous recording is NEVER enabled by default (MediaRecorder is never constructed here).
+      function stopMediaStream(stream, videoEl) {
+        if (stream && typeof stream.getTracks === "function") {
+          stream.getTracks().forEach(function (track) {
+            try { if (track && typeof track.stop === "function") track.stop(); } catch (_) {}
+          });
+        }
+        if (videoEl) {
+          try { videoEl.srcObject = null; } catch (_) {}
+        }
+      }
+
+      function updateMediaIndicators() {
+        const hasCam = Boolean(cameraStream);
+        const hasScreen = Boolean(screenStream);
+        const hasAnyLive = hasCam || hasScreen || isSpeaking;
+        if (el.mediaCameraBtn) {
+          el.mediaCameraBtn.setAttribute("aria-pressed", hasCam ? "true" : "false");
+          el.mediaCameraBtn.textContent = hasCam ? "Stop camera" : "Camera";
+          el.mediaCameraBtn.className = hasCam ? "btn btn-dictating btn-xs" : "btn btn-ghost btn-xs";
+        }
+        if (el.mediaScreenBtn) {
+          el.mediaScreenBtn.setAttribute("aria-pressed", hasScreen ? "true" : "false");
+          el.mediaScreenBtn.textContent = hasScreen ? "Stop sharing" : "Share screen";
+          el.mediaScreenBtn.className = hasScreen ? "btn btn-dictating btn-xs" : "btn btn-ghost btn-xs";
+        }
+        if (el.mediaCameraCard) el.mediaCameraCard.hidden = !hasCam;
+        if (el.mediaScreenCard) el.mediaScreenCard.hidden = !hasScreen;
+        if (el.mediaPreviewGrid) el.mediaPreviewGrid.hidden = !(hasCam || hasScreen);
+        if (el.mediaQuickStopBtn) el.mediaQuickStopBtn.hidden = !hasAnyLive;
+
+        const parts = [];
+        if (hasCam) parts.push("Camera");
+        if (hasScreen) parts.push("Screen");
+        if (isSpeaking) parts.push("Speech");
+        if (el.mediaTrackPill) {
+          el.mediaTrackPill.textContent = parts.length > 0 ? "Live: " + parts.join(" + ") : "Live capture: Off";
+          el.mediaTrackPill.className = parts.length > 0 ? "media-pill media-pill--live" : "media-pill";
+        }
+        if (el.mediaDevicePill) {
+          const label = (el.deviceLabelInput && el.deviceLabelInput.value.trim()) || "Web console";
+          el.mediaDevicePill.textContent = "Device: " + label;
+        }
+        if (el.mediaRawPill) {
+          el.mediaRawPill.textContent = "No raw recording";
+          el.mediaRawPill.className = "media-pill media-pill--safe";
+        }
+        if (el.mediaTakeoverPill) {
+          const mode = (controlsState.takeover && controlsState.takeover.mode) || "handback";
+          const active = Boolean(controlsState.takeover && controlsState.takeover.active);
+          el.mediaTakeoverPill.textContent = active
+            ? "Takeover: Active (" + (controlsState.takeover.target_label || "target") + ")"
+            : (mode === "observe" ? "Takeover: Observe only" : "Takeover: Handback");
+          el.mediaTakeoverPill.className = active ? "media-pill media-pill--warn" : "media-pill";
+        }
+      }
+
+      async function ensureMediaSession() {
+        if (!isAuthenticated()) return "";
+        if (activeMediaSessionId) return activeMediaSessionId;
+        try {
+          const created = await apiRequest("/api/media/sessions", {
+            method: "POST",
+            json: {
+              thread_id: (goals[0] && goals[0].id) || "inbox",
+              workspace: getActiveMemoryWorkspace(),
+              device_id: localDeviceId,
+              device_label: (el.deviceLabelInput && el.deviceLabelInput.value.trim()) || "Web console",
+              record_raw: false
+            },
+            signal: sessionController ? sessionController.signal : undefined
+          });
+          if (created && created.id) {
+            activeMediaSessionId = created.id;
+            return activeMediaSessionId;
+          }
+        } catch (err) {
+          if (err && err.status === 401) handleUnauthorized("Owner token rejected. Sign in again to continue.");
+        }
+        return "";
+      }
+
+      async function reportMediaEvent(type, extra) {
+        if (!isAuthenticated()) return;
+        const sid = await ensureMediaSession();
+        if (!sid) return;
+        try {
+          await apiRequest("/api/media/sessions/" + encodeURIComponent(sid) + "/event", {
+            method: "POST",
+            json: Object.assign({ type: type }, extra || {}),
+            signal: sessionController ? sessionController.signal : undefined
+          });
+        } catch (err) {
+          if (err && err.status === 401) handleUnauthorized("Owner token rejected. Sign in again to continue.");
+        }
+      }
+
+      function interruptSpeech(opts) {
+        const silent = Boolean(opts && opts.silent);
+        const wasSpeaking = isSpeaking || Boolean(window.speechSynthesis && window.speechSynthesis.speaking);
+        isSpeaking = false;
+        try {
+          if (window.speechSynthesis && typeof window.speechSynthesis.cancel === "function") {
+            window.speechSynthesis.cancel();
+          }
+        } catch (_) {}
+        updateMediaIndicators();
+        if (!silent && wasSpeaking) {
+          showBanner(el.mediaStatusBanner, "Speech interrupted. Text conversation continues.", "info");
+          announce("Speech interrupted.");
+          reportMediaEvent("speech_interrupt");
+        }
+      }
+
+      function speakLatestAssistantReply() {
+        if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") {
+          showBanner(el.mediaStatusBanner, "Speech playback is not supported in this browser. Read or export the text transcript instead.", "info");
+          return;
+        }
+        let text = "";
+        for (let i = 0; i < goals.length; i += 1) {
+          const g = goals[i];
+          if (g.result && g.result.trim()) { text = g.result.trim(); break; }
+          for (let j = g.messages.length - 1; j >= 0; j -= 1) {
+            if (g.messages[j].role === "assistant" && g.messages[j].text.trim()) {
+              text = g.messages[j].text.trim();
+              break;
+            }
+          }
+          if (text) break;
+        }
+        if (!text) {
+          showBanner(el.mediaStatusBanner, "No assistant reply to read aloud yet.", "info");
+          return;
+        }
+        interruptSpeech({ silent: true });
+        try {
+          const utt = new window.SpeechSynthesisUtterance(text);
+          isSpeaking = true;
+          utt.onend = function () { isSpeaking = false; updateMediaIndicators(); };
+          utt.onerror = function () { isSpeaking = false; updateMediaIndicators(); };
+          window.speechSynthesis.speak(utt);
+          updateMediaIndicators();
+          showBanner(el.mediaStatusBanner, "Speaking latest reply. Press Interrupt speech or start typing to stop.", "info");
+          reportMediaEvent("speech_start");
+        } catch (_) {
+          isSpeaking = false;
+          updateMediaIndicators();
+          showBanner(el.mediaStatusBanner, "Could not start speech playback. Text remains available.", "info");
+        }
+      }
+
+      function stopCamera(reason) {
+        const had = Boolean(cameraStream);
+        stopMediaStream(cameraStream, el.mediaCameraVideo);
+        cameraStream = null;
+        updateMediaIndicators();
+        if (had) {
+          showBanner(el.mediaStatusBanner, (reason || "Camera stopped.") + " Tracks closed; no raw recording remains.", "info");
+          announce("Camera stopped.");
+          reportMediaEvent("camera_stopped");
+        }
+      }
+
+      function stopScreenshare(reason) {
+        const had = Boolean(screenStream);
+        stopMediaStream(screenStream, el.mediaScreenVideo);
+        screenStream = null;
+        updateMediaIndicators();
+        if (had) {
+          showBanner(el.mediaStatusBanner, (reason || "Screenshare stopped.") + " Tracks closed; no raw recording remains.", "info");
+          announce("Screenshare stopped.");
+          reportMediaEvent("screenshare_stopped");
+        }
+      }
+
+      function stopAllLocalMedia(opts) {
+        const silent = Boolean(opts && opts.silent);
+        interruptSpeech({ silent: true });
+        stopDictation({ abort: true });
+        stopMediaStream(cameraStream, el.mediaCameraVideo);
+        cameraStream = null;
+        stopMediaStream(screenStream, el.mediaScreenVideo);
+        screenStream = null;
+        updateMediaIndicators();
+        if (!silent) {
+          showBanner(el.mediaStatusBanner, "All live speech, camera, and screenshare tracks closed. No raw recording remains.", "info");
+          announce("All live media stopped.");
+        }
+      }
+
+      async function toggleCamera() {
+        if (cameraStream) {
+          stopCamera("Camera stopped.");
+          return;
+        }
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+          showBanner(el.mediaStatusBanner, "Camera capture is not supported here. Use Upload file to attach an image or document instead.", "info");
+          reportMediaEvent("camera_unsupported");
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          if (!isAuthenticated()) {
+            stopMediaStream(stream, null);
+            return;
+          }
+          cameraStream = stream;
+          if (el.mediaCameraVideo) el.mediaCameraVideo.srcObject = stream;
+          if (typeof stream.getTracks === "function") {
+            stream.getTracks().forEach(function (track) {
+              const onEnd = function () {
+                if (cameraStream === stream) stopCamera("Camera track ended.");
+              };
+              track.onended = onEnd;
+              if (typeof track.addEventListener === "function") track.addEventListener("ended", onEnd);
+            });
+          }
+          updateMediaIndicators();
+          showBanner(el.mediaStatusBanner, "Camera preview active (not recorded). Click Attach snapshot for a single image, or Stop camera anytime.", "info");
+          reportMediaEvent("camera_start");
+        } catch (err) {
+          stopMediaStream(cameraStream, el.mediaCameraVideo);
+          cameraStream = null;
+          updateMediaIndicators();
+          const name = err && err.name ? err.name : "";
+          if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+            showBanner(el.mediaStatusBanner, "Camera access denied. Text conversation continues — use Upload file to share an image if needed.", "info");
+            reportMediaEvent("camera_denied");
+          } else {
+            showBanner(el.mediaStatusBanner, "Camera capture unavailable (" + (name || "unsupported") + "). Use Upload file instead; text continues normally.", "info");
+            reportMediaEvent("camera_unsupported");
+          }
+        }
+      }
+
+      async function toggleScreenshare() {
+        if (screenStream) {
+          stopScreenshare("Screenshare stopped.");
+          return;
+        }
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== "function") {
+          showBanner(el.mediaStatusBanner, "Screenshare is not supported on this device. Use Upload file to attach a screenshot or PDF instead.", "info");
+          reportMediaEvent("screenshare_unsupported");
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+          if (!isAuthenticated()) {
+            stopMediaStream(stream, null);
+            return;
+          }
+          screenStream = stream;
+          if (el.mediaScreenVideo) el.mediaScreenVideo.srcObject = stream;
+          if (typeof stream.getTracks === "function") {
+            stream.getTracks().forEach(function (track) {
+              const onEnd = function () {
+                if (screenStream === stream) stopScreenshare("Screenshare ended.");
+              };
+              track.onended = onEnd;
+              if (typeof track.addEventListener === "function") track.addEventListener("ended", onEnd);
+            });
+          }
+          updateMediaIndicators();
+          showBanner(el.mediaStatusBanner, "Screenshare active (not recorded). Click Stop sharing anytime to close all tracks.", "info");
+          reportMediaEvent("screenshare_start");
+        } catch (err) {
+          stopMediaStream(screenStream, el.mediaScreenVideo);
+          screenStream = null;
+          updateMediaIndicators();
+          const name = err && err.name ? err.name : "";
+          if (name === "NotAllowedError" || name === "AbortError") {
+            showBanner(el.mediaStatusBanner, "Screenshare cancelled or denied. Text conversation continues — use Upload file if needed.", "info");
+            reportMediaEvent("screenshare_stopped");
+          } else {
+            showBanner(el.mediaStatusBanner, "Screenshare unsupported here. Use Upload file to attach an image or document instead.", "info");
+            reportMediaEvent("screenshare_unsupported");
+          }
+        }
+      }
+
+      function bytesToBase64(bytes) {
+        let bin = "";
+        for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin);
+      }
+
+      function base64UrlToUint8Array(base64Url) {
+        const pad = "=".repeat((4 - (base64Url.length % 4)) % 4);
+        const b64 = (base64Url + pad).replace(/-/g, "+").replace(/_/g, "/");
+        const raw = atob(b64);
+        const out = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
+        return out;
+      }
+
+      function bufferToBase64Url(buf) {
+        const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+        return bytesToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+      }
+
+      async function uploadAttachmentPayload(filename, contentType, bytes, source) {
+        if (!isAuthenticated()) return;
+        const maxBytes = mediaState.upload_max_bytes || 2097152;
+        if (!bytes || bytes.length === 0) {
+          showBanner(el.mediaStatusBanner, "Selected file is empty.", "error");
+          return;
+        }
+        if (bytes.length > maxBytes) {
+          showBanner(el.mediaStatusBanner, "Attachment exceeds 2 MiB limit.", "error");
+          return;
+        }
+        try {
+          const saved = await apiRequest("/api/media/attachments", {
+            method: "POST",
+            json: {
+              session_id: activeMediaSessionId,
+              thread_id: (goals[0] && goals[0].id) || "inbox",
+              workspace: getActiveMemoryWorkspace(),
+              filename: filename || "attachment.bin",
+              content_type: contentType || "application/octet-stream",
+              source: source || "upload",
+              data_base64: bytesToBase64(bytes)
+            },
+            signal: sessionController ? sessionController.signal : undefined
+          });
+          if (saved && saved.id) {
+            mediaState.attachments = [saved].concat(mediaState.attachments.filter(function (a) { return a.id !== saved.id; }));
+            renderAttachmentsUI();
+            showBanner(el.mediaStatusBanner, "Attached " + saved.filename + " (" + saved.size_bytes + " bytes).", "info");
+            announce("Attachment uploaded.");
+          }
+        } catch (err) {
+          if (err && err.status === 401) {
+            handleUnauthorized("Owner token rejected. Sign in again to continue.");
+            return;
+          }
+          if (err && err.status === 404) {
+            const localRec = {
+              id: "local-" + Date.now(),
+              filename: filename || "attachment",
+              content_type: contentType || "application/octet-stream",
+              size_bytes: bytes.length,
+              source: source || "upload",
+              local_only: true
+            };
+            mediaState.attachments = [localRec].concat(mediaState.attachments);
+            renderAttachmentsUI();
+            showBanner(el.mediaStatusBanner, "Attached locally (server media route not mounted yet).", "info");
+            return;
+          }
+          showBanner(el.mediaStatusBanner, err && err.message ? err.message : "Could not upload attachment.", "error");
+        }
+      }
+
+      async function captureVideoSnapshot(videoEl, prefix) {
+        if (!videoEl || !videoEl.videoWidth || !videoEl.videoHeight) {
+          showBanner(el.mediaStatusBanner, "Video frame is not ready yet.", "info");
+          return;
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.min(videoEl.videoWidth, 1280);
+        canvas.height = Math.round(canvas.width * (videoEl.videoHeight / videoEl.videoWidth));
+        const ctx = canvas.getContext && canvas.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(videoEl, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise(function (resolve) { canvas.toBlob(resolve, "image/png"); });
+        if (!blob) return;
+        const buf = await blob.arrayBuffer();
+        await uploadAttachmentPayload(prefix + "-" + Date.now() + ".png", "image/png", new Uint8Array(buf), "snapshot");
+      }
+
+      async function deleteAttachment(id) {
+        if (!isAuthenticated() || !id) return;
+        if (String(id).indexOf("local-") === 0) {
+          mediaState.attachments = mediaState.attachments.filter(function (a) { return a.id !== id; });
+          renderAttachmentsUI();
+          return;
+        }
+        try {
+          await apiRequest("/api/media/attachments/" + encodeURIComponent(id) + "/delete", {
+            method: "POST",
+            signal: sessionController ? sessionController.signal : undefined
+          });
+          mediaState.attachments = mediaState.attachments.filter(function (a) { return a.id !== id; });
+          renderAttachmentsUI();
+          announce("Attachment deleted.");
+        } catch (err) {
+          if (err && err.status === 401) handleUnauthorized("Owner token rejected. Sign in again to continue.");
+          else showBanner(el.mediaStatusBanner, err && err.message ? err.message : "Could not delete attachment.", "error");
+        }
+      }
+
+      async function switchDeviceHandoff() {
+        if (!isAuthenticated()) return;
+        // Switching devices mid-task closes live tracks and interrupts speech while preserving text continuity.
+        stopAllLocalMedia({ silent: true });
+        const label = (el.deviceLabelInput && el.deviceLabelInput.value.trim()) || "Switched device";
+        localDeviceId = "dev-" + Math.random().toString(36).slice(2, 10);
+        updateMediaIndicators();
+        let sid = activeMediaSessionId;
+        if (!sid && mediaState.sessions && mediaState.sessions.length > 0) {
+          sid = mediaState.sessions[0].id;
+        }
+        if (!sid) {
+          sid = await ensureMediaSession();
+        }
+        if (!sid) {
+          if (el.deviceHandoffStatus) {
+            el.deviceHandoffStatus.textContent = "Switched local device to " + label + ". Text conversation continues.";
+          }
+          showBanner(el.mediaStatusBanner, "Switched device to " + label + ". Tracks closed; text conversation continues.", "info");
+          return;
+        }
+        try {
+          const updated = await apiRequest("/api/media/sessions/" + encodeURIComponent(sid) + "/handoff", {
+            method: "POST",
+            json: { device_id: localDeviceId, device_label: label },
+            signal: sessionController ? sessionController.signal : undefined
+          });
+          if (updated && updated.id) activeMediaSessionId = updated.id;
+          if (el.deviceHandoffStatus) {
+            el.deviceHandoffStatus.textContent = "Active device switched to " + label + " (r" + ((updated && updated.revision) || 1) + "). Tracks closed; text continues.";
+          }
+          showBanner(el.mediaStatusBanner, "Switched device to " + label + ". Live tracks closed, no raw recording retained, text continues.", "info");
+          announce("Switched active device.");
+        } catch (err) {
+          if (err && err.status === 401) handleUnauthorized("Owner token rejected. Sign in again to continue.");
+          else showBanner(el.connectionsBanner, err && err.message ? err.message : "Could not hand off session.", "error");
+        }
+      }
+
+      // --- Renderers for Tasks, Workspace, Activity, and Connections views ---
+      function renderAttachmentsUI() {
+        const list = Array.isArray(mediaState.attachments) ? mediaState.attachments : [];
+        if (el.mediaInboxAttachments) {
+          if (list.length === 0) {
+            el.mediaInboxAttachments.replaceChildren();
+            el.mediaInboxAttachments.hidden = true;
+          } else {
+            el.mediaInboxAttachments.hidden = false;
+            el.mediaInboxAttachments.replaceChildren.apply(el.mediaInboxAttachments, list.slice(0, 5).map(function (a) {
+              return h("li", { className: "media-row" }, [
+                h("div", { className: "media-row-main" }, [
+                  h("span", { className: "media-row-title", text: a.filename || "attachment" }),
+                  h("span", { className: "media-row-meta", text: (a.content_type || "file") + " · " + (a.size_bytes || 0) + " bytes · " + (a.source || "upload") })
+                ]),
+                h("button", {
+                  type: "button",
+                  className: "btn btn-ghost btn-xs",
+                  text: "Remove",
+                  on: { click: function () { deleteAttachment(a.id); } }
+                })
+              ]);
+            }));
+          }
+        }
+        if (el.workspaceAttachmentsList) {
+          if (list.length === 0) {
+            el.workspaceAttachmentsList.replaceChildren(h("li", { className: "media-row" }, [
+              h("span", { className: "media-row-meta", text: "No attachments uploaded yet. Upload files here or from the Inbox bar." })
+            ]));
+          } else {
+            el.workspaceAttachmentsList.replaceChildren.apply(el.workspaceAttachmentsList, list.map(function (a) {
+              return h("li", { className: "media-row" }, [
+                h("div", { className: "media-row-main" }, [
+                  h("span", { className: "media-row-title", text: a.filename || "attachment" }),
+                  h("span", { className: "media-row-meta", text: (a.content_type || "file") + " · " + (a.size_bytes || 0) + " bytes · " + (a.workspace || "personal") })
+                ]),
+                h("button", {
+                  type: "button",
+                  className: "btn btn-danger-outline btn-xs",
+                  text: "Delete",
+                  on: { click: function () { deleteAttachment(a.id); } }
+                })
+              ]);
+            }));
+          }
+        }
+      }
+
+      function renderTasksView() {
+        const scheduled = goals.filter(function (g) { return !g.once && g.interval > 0; });
+        const dueItems = memoryEntries.filter(function (m) { return hasValidDue(m.due); });
+        if (el.tasksTotal) el.tasksTotal.textContent = String(scheduled.length + dueItems.length);
+        if (el.tasksScheduledList) {
+          if (scheduled.length === 0) {
+            el.tasksScheduledList.replaceChildren(h("li", { className: "media-row" }, [
+              h("span", { className: "media-row-meta", text: "No scheduled responsibilities yet." })
+            ]));
+          } else {
+            el.tasksScheduledList.replaceChildren.apply(el.tasksScheduledList, scheduled.map(function (g) {
+              return h("li", { className: "media-row" }, [
+                h("div", { className: "media-row-main" }, [
+                  h("span", { className: "media-row-title", text: g.goal }),
+                  h("span", { className: "media-row-meta", text: formatInterval(g.interval) + " · " + g.state })
+                ]),
+                h("button", {
+                  type: "button",
+                  className: "btn btn-ghost btn-xs",
+                  text: g.state === "paused" ? "Resume" : "Pause",
+                  on: { click: function () { runGoalAction(g.id, g.state === "paused" ? "resume" : "pause"); } }
+                })
+              ]);
+            }));
+          }
+        }
+        if (el.tasksDueList) {
+          if (dueItems.length === 0) {
+            el.tasksDueList.replaceChildren(h("li", { className: "media-row" }, [
+              h("span", { className: "media-row-meta", text: "No due commitments in " + getActiveMemoryWorkspace() + "." })
+            ]));
+          } else {
+            el.tasksDueList.replaceChildren.apply(el.tasksDueList, dueItems.map(function (m) {
+              const info = getDueInfo(m.due);
+              return h("li", { className: "media-row" }, [
+                h("div", { className: "media-row-main" }, [
+                  h("span", { className: "media-row-title", text: m.text }),
+                  h("span", { className: "media-row-meta", text: (info ? info.prefix + ": " + info.ts.label : m.due) + " · Source: " + (m.source || "owner") })
+                ]),
+                h("button", {
+                  type: "button",
+                  className: "btn btn-ghost btn-xs",
+                  text: "Open Memory",
+                  on: { click: function () { setActiveView("memory"); } }
+                })
+              ]);
+            }));
+          }
+        }
+      }
+
+      function renderWorkspaceView() {
+        renderAttachmentsUI();
+        if (!el.workspaceTranscriptsList) return;
+        const transcripts = Array.isArray(mediaState.transcripts) ? mediaState.transcripts : [];
+        if (transcripts.length === 0) {
+          el.workspaceTranscriptsList.replaceChildren(h("li", { className: "media-row" }, [
+            h("span", { className: "media-row-meta", text: "No persisted multimodal transcripts yet. Transcripts and outcomes are saved without raw media." })
+          ]));
+        } else {
+          el.workspaceTranscriptsList.replaceChildren.apply(el.workspaceTranscriptsList, transcripts.slice().reverse().map(function (t) {
+            const ts = formatTimestamp(t.created_at);
+            return h("li", { className: "media-row" }, [
+              h("div", { className: "media-row-main" }, [
+                h("span", { className: "media-row-title", text: t.text }),
+                h("span", { className: "media-row-meta", text: (t.role || "owner") + " · " + (t.modality || "text") + " · " + (ts ? ts.label : "") })
+              ])
+            ]);
+          }));
+        }
+      }
+
+      function renderActivityView() {
+        const tk = controlsState.takeover || {};
+        if (el.takeoverModeLabel) {
+          if (controlsState.emergency_stopped) el.takeoverModeLabel.textContent = "Emergency stop active";
+          else if (tk.active && tk.mode === "takeover") el.takeoverModeLabel.textContent = "Live takeover active";
+          else if (tk.mode === "observe") el.takeoverModeLabel.textContent = "Target selected (observe only)";
+          else el.takeoverModeLabel.textContent = "Stopped / Handback";
+        }
+        if (el.takeoverDetail) {
+          el.takeoverDetail.textContent = tk.target_label
+            ? ("Target: " + tk.target_label + " (gen " + (tk.generation || 0) + ") — " + (tk.reason || "Observe only"))
+            : (tk.reason || "No remote input active.");
+        }
+        if (el.takeoverStatusBox) {
+          el.takeoverStatusBox.className = controlsState.emergency_stopped
+            ? "control-banner control-banner--stopped"
+            : (tk.active ? "control-banner control-banner--active" : "control-banner");
+        }
+        if (el.takeoverTargetSelect) {
+          const activeTargets = (controlsState.targets || []).filter(function (t) { return t.status === "active"; });
+          if (activeTargets.length === 0) {
+            el.takeoverTargetSelect.replaceChildren(h("option", { value: "", text: "No active targets registered" }));
+          } else {
+            const prevVal = el.takeoverTargetSelect.value || tk.target_id || "";
+            el.takeoverTargetSelect.replaceChildren.apply(el.takeoverTargetSelect, activeTargets.map(function (t) {
+              return h("option", {
+                value: t.id,
+                text: t.label + " (" + t.connection_id + " · gen " + t.generation + ")"
+              });
+            }));
+            if (prevVal && activeTargets.some(function (t) { return t.id === prevVal; })) {
+              el.takeoverTargetSelect.value = prevVal;
+            }
+          }
+        }
+        if (el.takeoverPasskeyHint) {
+          el.takeoverPasskeyHint.textContent = controlsState.passkey_required
+            ? "Passkey step-up verification is required before starting live takeover."
+            : "Register a passkey in Connections to require step-up verification before takeover.";
+        }
+
+        // Dispatch receipts / Delivery unconfirmed
+        if (el.receiptsList) {
+          const receipts = Array.isArray(controlsState.receipts) ? controlsState.receipts : [];
+          if (receipts.length === 0) {
+            el.receiptsList.replaceChildren(h("li", { className: "media-row" }, [
+              h("span", { className: "media-row-meta", text: "No pending or completed dispatch receipts." })
+            ]));
+          } else {
+            el.receiptsList.replaceChildren.apply(el.receiptsList, receipts.map(function (rec) {
+              const isPending = rec.status === "pending";
+              const nodes = [
+                h("div", { className: "media-row-main" }, [
+                  h("span", { className: "media-row-title", text: (isPending ? "Delivery unconfirmed — " : "") + rec.intent_id }),
+                  h("span", { className: "media-row-meta", text: "Status: " + (rec.display_text || rec.status) + (rec.outcome ? " · Outcome: " + rec.outcome : "") })
+                ])
+              ];
+              if (isPending) {
+                const evInput = h("input", {
+                  type: "text",
+                  className: "input input-sm",
+                  placeholder: "Provider receipt ID or evidence"
+                });
+                const reconcileBtn = h("button", {
+                  type: "button",
+                  className: "btn btn-primary btn-xs",
+                  text: "Reconcile",
+                  on: {
+                    click: async function () {
+                      const evText = evInput.value.trim();
+                      if (!evText) {
+                        showBanner(el.controlsBanner, "Provider evidence is required to reconcile Delivery unconfirmed.", "error");
+                        return;
+                      }
+                      try {
+                        await apiRequest("/api/controls/reconcile", {
+                          method: "POST",
+                          json: { intent_id: rec.intent_id, outcome: "confirmed", evidence: evText }
+                        });
+                        showBanner(el.controlsBanner, "Reconciled " + rec.intent_id + " from provider evidence.", "info");
+                        await refreshAll({ background: false });
+                      } catch (err) {
+                        showBanner(el.controlsBanner, err && err.message ? err.message : "Reconciliation failed.", "error");
+                      }
+                    }
+                  }
+                });
+                nodes.push(h("div", { className: "inline-form-row" }, [evInput, reconcileBtn]));
+              }
+              return h("li", { className: isPending ? "receipt-card receipt-card--pending" : "receipt-card" }, nodes);
+            }));
+          }
+        }
+
+        // Audit activity list
+        if (el.activityList) {
+          const items = Array.isArray(controlsState.activity) ? controlsState.activity : [];
+          if (items.length === 0) {
+            el.activityList.replaceChildren(h("li", { className: "media-row" }, [
+              h("span", { className: "media-row-meta", text: "No control or media activity recorded yet." })
+            ]));
+          } else {
+            el.activityList.replaceChildren.apply(el.activityList, items.slice(0, 30).map(function (ev) {
+              const ts = formatTimestamp(ev.at);
+              return h("li", { className: "media-row" }, [
+                h("div", { className: "media-row-main" }, [
+                  h("span", { className: "media-row-title", text: ev.summary }),
+                  h("span", { className: "media-row-meta", text: ev.kind + (ts ? " · " + ts.label : "") })
+                ])
+              ]);
+            }));
+          }
+        }
+        updateMediaIndicators();
+      }
+
+      function renderConnectionsView() {
+        // Paired connections & targets
+        if (el.connectionsList) {
+          const rows = [];
+          rows.push(h("li", { className: "media-row" }, [
+            h("div", { className: "media-row-main" }, [
+              h("span", { className: "media-row-title", text: "Paired browser" }),
+              h("span", { className: "media-row-meta", text: serverSettings.browser ? "Configured (per-request grant required)" : "Not configured" })
+            ])
+          ]));
+          rows.push(h("li", { className: "media-row" }, [
+            h("div", { className: "media-row-main" }, [
+              h("span", { className: "media-row-title", text: "Paired device files" }),
+              h("span", { className: "media-row-meta", text: serverSettings.device ? "Configured (read-only paired directory)" : "Not configured" })
+            ])
+          ]));
+          (controlsState.targets || []).forEach(function (t) {
+            rows.push(h("li", { className: "media-row" }, [
+              h("div", { className: "media-row-main" }, [
+                h("span", { className: "media-row-title", text: t.label + " (" + t.status + ")" }),
+                h("span", { className: "media-row-meta", text: "Connection: " + t.connection_id + " · Gen " + t.generation + " · Account: " + t.provider_account })
+              ]),
+              t.status === "active"
+                ? h("button", {
+                    type: "button",
+                    className: "btn btn-danger-outline btn-xs",
+                    text: "Revoke",
+                    on: {
+                      click: async function () {
+                        try {
+                          await apiRequest("/api/controls/connections/" + encodeURIComponent(t.connection_id) + "/revoke", { method: "POST" });
+                          showBanner(el.connectionsBanner, "Revoked connection " + t.connection_id + ".", "info");
+                          await refreshAll({ background: false });
+                        } catch (err) {
+                          showBanner(el.connectionsBanner, err && err.message ? err.message : "Could not revoke connection.", "error");
+                        }
+                      }
+                    }
+                  })
+                : null
+            ]));
+          });
+          el.connectionsList.replaceChildren.apply(el.connectionsList, rows);
+        }
+
+        // Push config & subscriptions
+        if (el.pushQuietEnabled && pushConfig.quiet_hours) {
+          el.pushQuietEnabled.checked = Boolean(pushConfig.quiet_hours.enabled);
+          el.pushQuietStart.value = String(pushConfig.quiet_hours.start_hour ?? 22);
+          el.pushQuietEnd.value = String(pushConfig.quiet_hours.end_hour ?? 7);
+        }
+        if (el.pushPolicyHint) {
+          if (!pushConfig.available) {
+            el.pushPolicyHint.textContent = "Server Web Push API is not mounted on this endpoint yet.";
+          } else if (!pushConfig.external_push_allowed) {
+            el.pushPolicyHint.textContent = "Server external push transport is disabled by default (encrypted local queue mode).";
+          } else {
+            el.pushPolicyHint.textContent = pushConfig.dispatch_enabled
+              ? "Encrypted RFC 8291 Web Push delivery is active (lock-screen text hidden by default)."
+              : "Server supports Web Push; external dispatch is currently off.";
+          }
+        }
+        if (el.pushSubsList) {
+          const subs = Array.isArray(pushConfig.subscriptions) ? pushConfig.subscriptions : [];
+          if (subs.length === 0) {
+            el.pushSubsList.replaceChildren(h("li", { className: "media-row" }, [
+              h("span", { className: "media-row-meta", text: "No push subscriptions registered." })
+            ]));
+          } else {
+            el.pushSubsList.replaceChildren.apply(el.pushSubsList, subs.map(function (s) {
+              return h("li", { className: "media-row" }, [
+                h("div", { className: "media-row-main" }, [
+                  h("span", { className: "media-row-title", text: s.device_label || "Device" }),
+                  h("span", { className: "media-row-meta", text: (s.endpoint_origin || "push") + " · Lock-screen preview: " + (s.lockscreen_preview ? "Opted in" : "Hidden") })
+                ]),
+                h("button", {
+                  type: "button",
+                  className: "btn btn-danger-outline btn-xs",
+                  text: "Revoke",
+                  on: {
+                    click: async function () {
+                      try {
+                        await apiRequest("/api/push/subscriptions/" + encodeURIComponent(s.id) + "/revoke", { method: "POST" });
+                        showBanner(el.pushStatusBanner, "Push subscription revoked.", "info");
+                        await refreshAll({ background: false });
+                      } catch (err) {
+                        showBanner(el.pushStatusBanner, err && err.message ? err.message : "Could not revoke subscription.", "error");
+                      }
+                    }
+                  }
+                })
+              ]);
+            }));
+          }
+        }
+
+        // Passkeys
+        if (el.passkeysList) {
+          const pks = Array.isArray(controlsState.passkeys) ? controlsState.passkeys : [];
+          if (pks.length === 0) {
+            el.passkeysList.replaceChildren(h("li", { className: "media-row" }, [
+              h("span", { className: "media-row-meta", text: "No passkeys registered yet." })
+            ]));
+          } else {
+            el.passkeysList.replaceChildren.apply(el.passkeysList, pks.map(function (pk) {
+              return h("li", { className: "media-row" }, [
+                h("div", { className: "media-row-main" }, [
+                  h("span", { className: "media-row-title", text: pk.label + (pk.revoked ? " (Revoked)" : "") }),
+                  h("span", { className: "media-row-meta", text: "RP: " + pk.rp_id + " · Sign count: " + (pk.sign_count || 0) })
+                ]),
+                !pk.revoked
+                  ? h("button", {
+                      type: "button",
+                      className: "btn btn-danger-outline btn-xs",
+                      text: "Revoke",
+                      on: {
+                        click: async function () {
+                          try {
+                            await apiRequest("/api/controls/passkeys/" + encodeURIComponent(pk.id) + "/revoke", { method: "POST" });
+                            showBanner(el.passkeyStatusBanner, "Passkey revoked.", "info");
+                            await refreshAll({ background: false });
+                          } catch (err) {
+                            showBanner(el.passkeyStatusBanner, err && err.message ? err.message : "Could not revoke passkey.", "error");
+                          }
+                        }
+                      }
+                    })
+                  : null
+              ]);
+            }));
+          }
+        }
+      }
+
+      // --- Web Push subscription & test ---
+      async function subscribeWebPush() {
+        if (!isAuthenticated()) return;
+        if (!hasNotificationApi() || !navigator.serviceWorker) {
+          showBanner(el.pushStatusBanner, "Web Push is not supported in this browser.", "info");
+          return;
+        }
+        try {
+          let perm = window.Notification.permission;
+          if (perm === "default") perm = await window.Notification.requestPermission();
+          if (perm !== "granted") {
+            showBanner(el.pushStatusBanner, "Notification permission was not granted.", "info");
+            return;
+          }
+          let cfg = pushConfig;
+          if (!cfg.vapid_public_key) {
+            cfg = await fetchOptionalJSON("/api/push/config", defaultPushConfig);
+            pushConfig = cfg;
+          }
+          if (!cfg.vapid_public_key) {
+            showBanner(el.pushStatusBanner, "Web Push server endpoint is not mounted yet.", "info");
+            return;
+          }
+          const reg = swRegistration || await registerPWA();
+          if (!reg || !reg.pushManager) {
+            showBanner(el.pushStatusBanner, "PushManager is unavailable in this browser context.", "info");
+            return;
+          }
+          let sub = await reg.pushManager.getSubscription();
+          if (!sub) {
+            sub = await reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: base64UrlToUint8Array(cfg.vapid_public_key)
+            });
+          }
+          const subJson = typeof sub.toJSON === "function" ? sub.toJSON() : sub;
+          const lockscreenPreview = Boolean(el.pushLockscreenOptIn && el.pushLockscreenOptIn.checked);
+          await apiRequest("/api/push/subscriptions", {
+            method: "POST",
+            json: {
+              endpoint: subJson.endpoint,
+              keys: subJson.keys || {},
+              device_label: (el.deviceLabelInput && el.deviceLabelInput.value.trim()) || "Console PWA",
+              lockscreen_preview: lockscreenPreview
+            }
+          });
+          showBanner(el.pushStatusBanner, lockscreenPreview
+            ? "Web Push enabled (lock-screen previews explicitly opted in)."
+            : "Private Web Push enabled. Lock-screen message text stays hidden.", "info");
+          announce("Web Push enabled.");
+          await refreshAll({ background: false });
+        } catch (err) {
+          if (err && err.status === 401) handleUnauthorized("Owner token rejected. Sign in again to continue.");
+          else showBanner(el.pushStatusBanner, err && err.message ? err.message : "Could not subscribe to Web Push.", "error");
+        }
+      }
+
+      // --- WebAuthn Passkey registration & verification ---
+      async function registerPasskey() {
+        if (!isAuthenticated()) return;
+        if (typeof window.PublicKeyCredential !== "function" || !navigator.credentials || typeof navigator.credentials.create !== "function") {
+          showBanner(el.passkeyStatusBanner, "Passkeys (WebAuthn) are not supported in this browser context.", "info");
+          return;
+        }
+        try {
+          const label = (el.passkeyLabelInput && el.passkeyLabelInput.value.trim()) || "Owner passkey";
+          const opts = await apiRequest("/api/controls/passkeys/register/options", {
+            method: "POST",
+            json: { label: label }
+          });
+          const publicKey = {
+            challenge: base64UrlToUint8Array(opts.challenge),
+            rp: opts.rp,
+            user: Object.assign({}, opts.user, { id: base64UrlToUint8Array(opts.user.id) }),
+            pubKeyCredParams: opts.pubKeyCredParams,
+            timeout: opts.timeout,
+            authenticatorSelection: opts.authenticatorSelection,
+            attestation: opts.attestation || "none",
+            excludeCredentials: (opts.excludeCredentials || []).map(function (c) {
+              return { type: c.type, id: base64UrlToUint8Array(c.id) };
+            })
+          };
+          const cred = await navigator.credentials.create({ publicKey: publicKey });
+          if (!cred || !cred.response) {
+            showBanner(el.passkeyStatusBanner, "Passkey registration cancelled.", "info");
+            return;
+          }
+          const payload = {
+            id: cred.id,
+            label: label,
+            client_data_json: bufferToBase64Url(cred.response.clientDataJSON),
+            attestation_object: cred.response.attestationObject ? bufferToBase64Url(cred.response.attestationObject) : ""
+          };
+          if (typeof cred.response.getAuthenticatorData === "function" && typeof cred.response.getPublicKey === "function") {
+            const ad = cred.response.getAuthenticatorData();
+            const pk = cred.response.getPublicKey();
+            if (ad && pk) {
+              payload.authenticator_data = bufferToBase64Url(ad);
+              payload.public_key_spki = bufferToBase64Url(pk);
+            }
+          }
+          await apiRequest("/api/controls/passkeys/register/verify", { method: "POST", json: payload });
+          if (el.passkeyLabelInput) el.passkeyLabelInput.value = "";
+          showBanner(el.passkeyStatusBanner, "Passkey registered.", "info");
+          announce("Passkey registered.");
+          await refreshAll({ background: false });
+        } catch (err) {
+          if (err && err.status === 401) handleUnauthorized("Owner token rejected. Sign in again to continue.");
+          else showBanner(el.passkeyStatusBanner, err && err.message ? err.message : "Could not register passkey.", "error");
+        }
+      }
+
+      async function verifyPasskey(purpose) {
+        if (!isAuthenticated()) return "";
+        if (typeof window.PublicKeyCredential !== "function" || !navigator.credentials || typeof navigator.credentials.get !== "function") {
+          showBanner(el.passkeyStatusBanner, "Passkey verification is unavailable in this browser context.", "info");
+          return "";
+        }
+        try {
+          const effectivePurpose = purpose || "verify";
+          const opts = await apiRequest("/api/controls/passkeys/assert/options", {
+            method: "POST",
+            json: { purpose: effectivePurpose }
+          });
+          const publicKey = {
+            challenge: base64UrlToUint8Array(opts.challenge),
+            rpId: opts.rpId,
+            timeout: opts.timeout,
+            userVerification: opts.userVerification || "preferred",
+            allowCredentials: (opts.allowCredentials || []).map(function (c) {
+              return { type: c.type, id: base64UrlToUint8Array(c.id) };
+            })
+          };
+          const cred = await navigator.credentials.get({ publicKey: publicKey });
+          if (!cred || !cred.response) return "";
+          const verified = await apiRequest("/api/controls/passkeys/assert/verify", {
+            method: "POST",
+            json: {
+              id: cred.id,
+              client_data_json: bufferToBase64Url(cred.response.clientDataJSON),
+              authenticator_data: bufferToBase64Url(cred.response.authenticatorData),
+              signature: bufferToBase64Url(cred.response.signature)
+            }
+          });
+          lastPasskeyAssertionId = (verified && verified.assertion_id) || "";
+          lastPasskeyAssertionPurpose = lastPasskeyAssertionId ? effectivePurpose : "";
+          showBanner(el.passkeyStatusBanner, "Passkey verified for " + (purpose || "controls") + ".", "info");
+          announce("Passkey verified.");
+          return lastPasskeyAssertionId;
+        } catch (err) {
+          if (err && err.status === 401) handleUnauthorized("Owner token rejected. Sign in again to continue.");
+          else showBanner(el.passkeyStatusBanner, err && err.message ? err.message : "Passkey verification failed.", "error");
+          return "";
+        }
+      }
+
+      async function triggerEmergencyStop() {
+        stopAllLocalMedia({ silent: false });
+        if (!isAuthenticated()) return;
+        try {
+          const updated = await apiRequest("/api/controls/stop", {
+            method: "POST",
+            json: { reason: "Owner emergency stop from console" }
+          });
+          controlsState = Object.assign(defaultControlsState(), updated || {}, { available: true });
+          renderActivityView();
+          showBanner(el.controlsBanner, "Emergency stop executed. All live tracks closed and takeover handed back.", "info");
+          announce("Emergency stop completed.");
+        } catch (err) {
+          if (err && err.status === 401) handleUnauthorized("Owner token rejected. Sign in again to continue.");
+          else if (err && err.status !== 404) {
+            showBanner(el.controlsBanner, err && err.message ? err.message : "Could not reach stop endpoint; local media stopped.", "error");
+          }
+        }
+      }
+
+      async function runTakeoverAction(action) {
+        if (!isAuthenticated()) return;
+        const targetId = (el.takeoverTargetSelect && el.takeoverTargetSelect.value) || (controlsState.takeover && controlsState.takeover.target_id) || "";
+        const target = (controlsState.targets || []).find(function (t) { return t.id === targetId; });
+        const payload = {
+          action: action,
+          target_id: targetId,
+          generation: target ? target.generation : 0,
+          confirm: action === "start"
+        };
+        if (action === "start" && controlsState.passkey_required) {
+          const reusable = lastPasskeyAssertionPurpose === "takeover" ? lastPasskeyAssertionId : "";
+          const aid = reusable || await verifyPasskey("takeover");
+          if (!aid) {
+            showBanner(el.controlsBanner, "Passkey verification is required before starting takeover.", "error");
+            return;
+          }
+          payload.assertion_id = aid;
+        }
+        try {
+          const updated = await apiRequest("/api/controls/takeover", {
+            method: "POST",
+            json: payload
+          });
+          if (action === "start") {
+            lastPasskeyAssertionId = "";
+            lastPasskeyAssertionPurpose = "";
+          }
+          controlsState = Object.assign(defaultControlsState(), updated || {}, { available: true });
+          renderActivityView();
+          showBanner(el.controlsBanner, action === "handback" ? "Control handed back; remote input stopped." : "Updated live control state.", "info");
+        } catch (err) {
+          if (err && err.status === 401) handleUnauthorized("Owner token rejected. Sign in again to continue.");
+          else showBanner(el.controlsBanner, err && err.message ? err.message : "Could not update takeover control.", "error");
         }
       }
 
@@ -1931,7 +3485,7 @@
         memoryQuery = q;
         const path = buildMemoryQueryPath(ws, q);
         try {
-          const data = await apiRequest(path, { token: o.token, signal: o.signal });
+          const data = await apiRequest(path, { token: o.token, useCookie: o.useCookie, signal: o.signal });
           return {
             seq: seq,
             stale: seq !== memoryFetchSeq,
@@ -2407,7 +3961,7 @@
 
       async function loadMemory(opts) {
         const background = Boolean(opts && opts.background);
-        if (!sessionToken) return;
+        if (!isAuthenticated()) return;
         if (memoryController) memoryController.abort();
         const controller = new AbortController();
         memoryController = controller;
@@ -2419,11 +3973,11 @@
           const data = await apiRequest(buildMemoryQueryPath(memoryWorkspace, memoryQuery), {
             signal: controller.signal
           });
-          if (!sessionToken || controller.signal.aborted || seq !== memoryFetchSeq) return;
+          if (!isAuthenticated() || controller.signal.aborted || seq !== memoryFetchSeq) return;
           applyMemoryEntries(Array.isArray(data) ? data : []);
           showBanner(el.memoryError, "");
         } catch (err) {
-          if (!sessionToken || controller.signal.aborted || (err && err.name === "AbortError")) return;
+          if (!isAuthenticated() || controller.signal.aborted || (err && err.name === "AbortError")) return;
           if (err && err.status === 401) {
             handleUnauthorized("Owner token rejected. Sign in again to continue.");
             return;
@@ -2436,7 +3990,7 @@
       }
 
       async function submitMemoryEdit(id, rec) {
-        if (!sessionToken || !id || busyMemoryIds.has(id) || !rec || !rec.refs) return;
+        if (!isAuthenticated() || !id || busyMemoryIds.has(id) || !rec || !rec.refs) return;
         const text = rec.refs.textInput.value.trim();
         const source = rec.refs.sourceInput.value.trim();
         const rawDue = rec.refs.dueInput.value.trim();
@@ -2484,7 +4038,7 @@
             },
             signal: signal
           });
-          if (!sessionToken || (signal && signal.aborted)) return;
+          if (!isAuthenticated() || (signal && signal.aborted)) return;
           busyMemoryIds.delete(id);
           editingMemoryId = null;
           memoryEditError = "";
@@ -2506,7 +4060,7 @@
           shouldReload = true;
         } catch (err) {
           busyMemoryIds.delete(id);
-          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (!isAuthenticated() || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
           if (err && err.status === 401) {
             handleUnauthorized("Owner token rejected. Sign in again to continue.");
             return;
@@ -2516,17 +4070,17 @@
         } finally {
           if (busyMemoryIds.has(id)) {
             busyMemoryIds.delete(id);
-            if (sessionToken) renderMemory();
+            if (isAuthenticated()) renderMemory();
           }
         }
-        if (shouldReload && sessionToken) {
+        if (shouldReload && isAuthenticated()) {
           await loadMemory({ background: true });
         }
       }
 
       async function deleteMemoryEntry(entry) {
         const id = entry && entry.id ? entry.id : "";
-        if (!sessionToken || !id || busyMemoryIds.has(id)) return;
+        if (!isAuthenticated() || !id || busyMemoryIds.has(id)) return;
         const signal = sessionController ? sessionController.signal : undefined;
         busyMemoryIds.set(id, "delete");
         showBanner(el.memoryError, "");
@@ -2538,7 +4092,7 @@
             json: { revision: entry.revision },
             signal: signal
           });
-          if (!sessionToken || (signal && signal.aborted)) return;
+          if (!isAuthenticated() || (signal && signal.aborted)) return;
           busyMemoryIds.delete(id);
           pendingForgetId = null;
           memoryRowRegistry.delete(id);
@@ -2547,7 +4101,7 @@
           shouldReload = true;
         } catch (err) {
           busyMemoryIds.delete(id);
-          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (!isAuthenticated() || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
           if (err && err.status === 401) {
             handleUnauthorized("Owner token rejected. Sign in again to continue.");
             return;
@@ -2557,16 +4111,16 @@
         } finally {
           if (busyMemoryIds.has(id)) {
             busyMemoryIds.delete(id);
-            if (sessionToken) renderMemory();
+            if (isAuthenticated()) renderMemory();
           }
         }
-        if (shouldReload && sessionToken) {
+        if (shouldReload && isAuthenticated()) {
           await loadMemory({ background: true });
         }
       }
 
       function scheduleNextPoll() {
-        if (!sessionToken) return;
+        if (!isAuthenticated()) return;
         if (pollTimer !== null) { clearTimeout(pollTimer); pollTimer = null; }
         if (typeof document.hidden === "boolean" && document.hidden) return;
         const active = !serverSettings.paused && goals.some(function (g) {
@@ -2581,7 +4135,7 @@
       async function refreshAll(opts) {
         const background = Boolean(opts && opts.background);
         const forceRender = Boolean(opts && opts.forceRender);
-        if (!sessionToken || (background && pollController)) return;
+        if (!isAuthenticated() || (background && pollController)) return;
         if (pollController) pollController.abort();
         const controller = new AbortController();
         pollController = controller;
@@ -2593,19 +4147,33 @@
           const results = await Promise.all([
             apiRequest("/api/goals", { signal: controller.signal }),
             fetchSettingsSafe({ signal: controller.signal }),
-            fetchMemorySafe({ signal: controller.signal })
+            fetchMemorySafe({ signal: controller.signal }),
+            fetchOptionalJSON("/api/media/state", defaultMediaState, { signal: controller.signal }),
+            fetchOptionalJSON("/api/controls/state", defaultControlsState, { signal: controller.signal }),
+            fetchOptionalJSON("/api/push/config", defaultPushConfig, { signal: controller.signal })
           ]);
-          if (!sessionToken || controller.signal.aborted) return;
+          if (!isAuthenticated() || controller.signal.aborted) return;
           applySettingsToUI(results[1]);
           applyGoals(Array.isArray(results[0]) ? results[0].map(normalizeGoal) : [], forceRender);
           if (results[2] && !results[2].stale) {
             applyMemoryEntries(results[2].entries);
           }
+          mediaState = results[3];
+          controlsState = results[4];
+          pushConfig = results[5];
+          if (!activeMediaSessionId && mediaState.sessions && mediaState.sessions.length > 0) {
+            activeMediaSessionId = mediaState.sessions[0].id;
+          }
+          renderAttachmentsUI();
+          renderTasksView();
+          renderWorkspaceView();
+          renderActivityView();
+          renderConnectionsView();
           lastSyncedAt = new Date();
           showBanner(el.consoleBanner, "");
           updateSyncStatus();
         } catch (err) {
-          if (!sessionToken || controller.signal.aborted || (err && err.name === "AbortError")) return;
+          if (!isAuthenticated() || controller.signal.aborted || (err && err.name === "AbortError")) return;
           if (err && err.status === 401) {
             handleUnauthorized("Owner token rejected. Sign in again to continue.");
             return;
@@ -3206,7 +4774,7 @@
 
       // --- Actions: Goal lifecycle, follow-up, global pause, profile ---
       async function runGoalAction(id, action) {
-        if (!sessionToken || !id || busyGoals.has(id)) return;
+        if (!isAuthenticated() || !id || busyGoals.has(id)) return;
         const signal = sessionController ? sessionController.signal : undefined;
         busyGoals.set(id, action);
         showBanner(el.consoleBanner, "");
@@ -3217,7 +4785,7 @@
             method: "POST",
             signal: signal
           });
-          if (!sessionToken || (signal && signal.aborted)) return;
+          if (!isAuthenticated() || (signal && signal.aborted)) return;
           busyGoals.delete(id);
           if (action === "delete") {
             pendingDeleteId = null;
@@ -3240,7 +4808,7 @@
           shouldRefresh = true;
         } catch (err) {
           busyGoals.delete(id);
-          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (!isAuthenticated() || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
           if (err && err.status === 401) {
             handleUnauthorized("Owner token rejected. Sign in again to continue.");
             return;
@@ -3250,16 +4818,16 @@
         } finally {
           if (busyGoals.has(id)) {
             busyGoals.delete(id);
-            if (sessionToken) renderConsole();
+            if (isAuthenticated()) renderConsole();
           }
         }
-        if (shouldRefresh && sessionToken) {
+        if (shouldRefresh && isAuthenticated()) {
           await refreshAll({ background: false, forceRender: true });
         }
       }
 
       async function submitFollowup(id) {
-        if (!sessionToken || !id || busyGoals.has(id)) return;
+        if (!isAuthenticated() || !id || busyGoals.has(id)) return;
         const rec = cardRegistry.get(id);
         const raw = rec ? rec.followupInput.value : (followupDrafts.get(id) || "");
         const text = raw.trim();
@@ -3288,7 +4856,7 @@
             json: { text: text },
             signal: signal
           });
-          if (!sessionToken || (signal && signal.aborted)) return;
+          if (!isAuthenticated() || (signal && signal.aborted)) return;
           busyGoals.delete(id);
           followupDrafts.delete(id);
           followupErrors.delete(id);
@@ -3303,7 +4871,7 @@
           shouldRefresh = true;
         } catch (err) {
           busyGoals.delete(id);
-          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (!isAuthenticated() || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
           if (err && err.status === 401) {
             handleUnauthorized("Owner token rejected. Sign in again to continue.");
             return;
@@ -3313,16 +4881,16 @@
         } finally {
           if (busyGoals.has(id)) {
             busyGoals.delete(id);
-            if (sessionToken) renderConsole();
+            if (isAuthenticated()) renderConsole();
           }
         }
-        if (shouldRefresh && sessionToken) {
+        if (shouldRefresh && isAuthenticated()) {
           await refreshAll({ background: false, forceRender: true });
         }
       }
 
       async function toggleGlobalPause(nextPaused) {
-        if (!sessionToken || globalPauseInFlight) return;
+        if (!isAuthenticated() || globalPauseInFlight) return;
         const signal = sessionController ? sessionController.signal : undefined;
         globalPauseInFlight = true;
         el.globalPauseBtn.disabled = true;
@@ -3335,14 +4903,14 @@
             json: { paused: Boolean(nextPaused) },
             signal: signal
           });
-          if (!sessionToken || (signal && signal.aborted)) return;
+          if (!isAuthenticated() || (signal && signal.aborted)) return;
           globalPauseInFlight = false;
           applySettingsToUI(updated);
           announce(serverSettings.paused ? "All work paused." : "Work resumed.");
           await refreshAll({ background: false, forceRender: true });
         } catch (err) {
           globalPauseInFlight = false;
-          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (!isAuthenticated() || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
           if (err && err.status === 401) {
             handleUnauthorized("Owner token rejected. Sign in again to continue.");
             return;
@@ -3352,13 +4920,13 @@
         } finally {
           if (globalPauseInFlight) {
             globalPauseInFlight = false;
-            if (sessionToken) applySettingsToUI(serverSettings);
+            if (isAuthenticated()) applySettingsToUI(serverSettings);
           }
         }
       }
 
       async function saveProfileValue(nextProfile, opts) {
-        if (!sessionToken || profileInFlight) return;
+        if (!isAuthenticated() || profileInFlight) return;
         const isClear = Boolean(opts && opts.isClear);
         if (utf8ByteLength(nextProfile) > MAX_TEXT_BYTES) {
           showBanner(el.profileError, "Profile exceeds " + MAX_TEXT_BYTES + " bytes.", "error");
@@ -3378,7 +4946,7 @@
             json: { profile: nextProfile },
             signal: signal
           });
-          if (!sessionToken || (signal && signal.aborted)) return;
+          if (!isAuthenticated() || (signal && signal.aborted)) return;
           profileInFlight = false;
           profileDirty = false;
           el.profileSaveBtn.textContent = "Save profile";
@@ -3388,7 +4956,7 @@
           announce(isClear ? "Standing profile cleared." : "Standing profile saved.");
         } catch (err) {
           profileInFlight = false;
-          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (!isAuthenticated() || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
           if (err && err.status === 401) {
             handleUnauthorized("Owner token rejected. Sign in again to continue.");
             return;
@@ -3463,10 +5031,15 @@
           const results = await Promise.all([
             apiRequest("/api/goals", { token: candidate, signal: controller.signal }),
             fetchSettingsSafe({ token: candidate, signal: controller.signal }),
-            fetchMemorySafe({ token: candidate, signal: controller.signal })
+            fetchMemorySafe({ token: candidate, signal: controller.signal }),
+            fetchOptionalJSON("/api/media/state", defaultMediaState, { token: candidate, signal: controller.signal }),
+            fetchOptionalJSON("/api/controls/state", defaultControlsState, { token: candidate, signal: controller.signal }),
+            fetchOptionalJSON("/api/push/config", defaultPushConfig, { token: candidate, signal: controller.signal })
           ]);
           if (controller.signal.aborted) return;
           sessionToken = candidate;
+          authMethod = "token";
+          sessionCsrf = "";
           sessionController = new AbortController();
           enterConsoleView();
           applySettingsToUI(results[1], { forceProfileSync: true });
@@ -3474,6 +5047,17 @@
           if (results[2] && !results[2].stale) {
             applyMemoryEntries(results[2].entries);
           }
+          mediaState = results[3];
+          controlsState = results[4];
+          pushConfig = results[5];
+          if (!activeMediaSessionId && mediaState.sessions && mediaState.sessions.length > 0) {
+            activeMediaSessionId = mediaState.sessions[0].id;
+          }
+          renderAttachmentsUI();
+          renderTasksView();
+          renderWorkspaceView();
+          renderActivityView();
+          renderConnectionsView();
           lastSyncedAt = new Date();
           updateSyncStatus();
           scheduleNextPoll();
@@ -3481,6 +5065,8 @@
         } catch (err) {
           if (controller.signal.aborted || (err && err.name === "AbortError")) return;
           sessionToken = "";
+          authMethod = "none";
+          sessionCsrf = "";
           el.tokenInput.value = "";
           const msg = err && err.status === 401
             ? "Token rejected. Check your owner token and try again."
@@ -3501,8 +5087,143 @@
         if (!el.refreshBtn.disabled) refreshAll({ background: false });
       });
 
+      async function connectWithPasskeySession(csrfToken) {
+        if (connectInFlight) return;
+        if (authController) authController.abort();
+        const controller = new AbortController();
+        authController = controller;
+        connectInFlight = true;
+        sessionToken = "";
+        authMethod = "passkey";
+        sessionCsrf = csrfToken || "";
+        try {
+          const reqOpts = { useCookie: true, signal: controller.signal };
+          const results = await Promise.all([
+            apiRequest("/api/goals", reqOpts),
+            fetchSettingsSafe(reqOpts),
+            fetchMemorySafe(reqOpts),
+            fetchOptionalJSON("/api/media/state", defaultMediaState, reqOpts),
+            fetchOptionalJSON("/api/controls/state", defaultControlsState, reqOpts),
+            fetchOptionalJSON("/api/push/config", defaultPushConfig, reqOpts)
+          ]);
+          if (controller.signal.aborted) return;
+          sessionController = new AbortController();
+          enterConsoleView();
+          applySettingsToUI(results[1], { forceProfileSync: true });
+          applyGoals(Array.isArray(results[0]) ? results[0].map(normalizeGoal) : [], true);
+          if (results[2] && !results[2].stale) {
+            applyMemoryEntries(results[2].entries);
+          }
+          mediaState = results[3];
+          controlsState = results[4];
+          pushConfig = results[5];
+          if (!activeMediaSessionId && mediaState.sessions && mediaState.sessions.length > 0) {
+            activeMediaSessionId = mediaState.sessions[0].id;
+          }
+          renderAttachmentsUI();
+          renderTasksView();
+          renderWorkspaceView();
+          renderActivityView();
+          renderConnectionsView();
+          lastSyncedAt = new Date();
+          updateSyncStatus();
+          scheduleNextPoll();
+          announce("Connected with passkey session.");
+        } catch (err) {
+          if (controller.signal.aborted || (err && err.name === "AbortError")) return;
+          authMethod = "none";
+          sessionCsrf = "";
+          showBanner(el.authBanner, err && err.message ? err.message : "Could not connect with passkey session.", "error");
+        } finally {
+          if (authController === controller) {
+            authController = null;
+            connectInFlight = false;
+          }
+        }
+      }
+
+      async function checkPasskeySession() {
+        try {
+          const res = await fetch("/api/auth/session", {
+            method: "GET",
+            headers: { "Accept": "application/json" },
+            cache: "no-store",
+            credentials: "same-origin"
+          });
+          if (!res || !res.ok) return;
+          const text = await res.text();
+          if (!text) return;
+          const info = JSON.parse(text);
+          if (el.passkeyLoginBtn) {
+            el.passkeyLoginBtn.hidden = !(typeof window.PublicKeyCredential === "function" && info && Number(info.passkey_count) > 0);
+          }
+          if (info && info.authenticated && info.method === "passkey" && !isAuthenticated() && !connectInFlight) {
+            await connectWithPasskeySession(info.csrf_token || "");
+          }
+        } catch (_) {}
+      }
+
+      if (el.passkeyLoginBtn) {
+        el.passkeyLoginBtn.addEventListener("click", async function () {
+          if (connectInFlight) return;
+          if (typeof window.PublicKeyCredential !== "function" || !navigator.credentials || typeof navigator.credentials.get !== "function") {
+            showBanner(el.authBanner, "Passkeys are not supported in this browser.", "error");
+            return;
+          }
+          try {
+            showBanner(el.authBanner, "");
+            const optRes = await fetch("/api/auth/passkey/login/options", {
+              method: "POST",
+              headers: { "Accept": "application/json" },
+              cache: "no-store",
+              credentials: "same-origin"
+            });
+            const optData = JSON.parse((await optRes.text()) || "{}");
+            if (!optRes.ok) throw new Error((optData && optData.error) || "Passkey login unavailable.");
+            const publicKey = {
+              challenge: base64UrlToUint8Array(optData.challenge),
+              rpId: optData.rpId,
+              timeout: optData.timeout,
+              userVerification: optData.userVerification || "preferred",
+              allowCredentials: (optData.allowCredentials || []).map(function (c) {
+                return { type: "public-key", id: base64UrlToUint8Array(c.id) };
+              })
+            };
+            const cred = await navigator.credentials.get({ publicKey: publicKey });
+            if (!cred || !cred.response) return;
+            const finRes = await fetch("/api/auth/passkey/login/finish", {
+              method: "POST",
+              headers: { "Accept": "application/json", "Content-Type": "application/json" },
+              cache: "no-store",
+              credentials: "same-origin",
+              body: JSON.stringify({
+                id: cred.id,
+                clientDataJSON: bufferToBase64Url(cred.response.clientDataJSON),
+                authenticatorData: bufferToBase64Url(cred.response.authenticatorData),
+                signature: bufferToBase64Url(cred.response.signature)
+              })
+            });
+            const finData = JSON.parse((await finRes.text()) || "{}");
+            if (!finRes.ok) throw new Error((finData && finData.error) || "Passkey sign-in failed.");
+            await connectWithPasskeySession(finData.csrf_token || "");
+          } catch (err) {
+            showBanner(el.authBanner, err && err.message ? err.message : "Passkey sign-in failed.", "error");
+          }
+        });
+      }
+
       el.logoutBtn.addEventListener("click", function () {
-        enterAuthView("Signed out. Token cleared from memory.", "info");
+        const wasPasskey = authMethod === "passkey";
+        const csrf = sessionCsrf;
+        if (wasPasskey) {
+          fetch("/api/auth/logout", {
+            method: "POST",
+            headers: csrf ? { "X-Continuant-CSRF": csrf } : {},
+            cache: "no-store",
+            credentials: "same-origin"
+          }).catch(function () {});
+        }
+        enterAuthView(wasPasskey ? "Signed out." : "Signed out. Token cleared from memory.", "info");
         announce("Signed out.");
       });
 
@@ -3536,7 +5257,7 @@
         }
         try {
           const perm = await window.Notification.requestPermission();
-          if (!sessionToken) return;
+          if (!isAuthenticated()) return;
           if (perm === "granted") {
             notificationsEnabled = true;
             showBanner(el.consoleBanner, "");
@@ -3577,7 +5298,7 @@
 
       el.createForm.addEventListener("submit", async function (ev) {
         ev.preventDefault();
-        if (!sessionToken || createInFlight) return;
+        if (!isAuthenticated() || createInFlight) return;
         const isOnce = composerMode === "once";
         const goalText = el.goalText.value.trim();
         const rawUrl = el.goalUrl.value.trim();
@@ -3623,7 +5344,7 @@
         showBanner(el.formError, "");
         try {
           const created = await apiRequest("/api/goals", { method: "POST", json: payload, signal: signal });
-          if (!sessionToken || (signal && signal.aborted)) return;
+          if (!isAuthenticated() || (signal && signal.aborted)) return;
           el.goalText.value = "";
           el.goalUrl.value = "";
           el.goalBrowser.checked = false;
@@ -3637,7 +5358,7 @@
           announce(isOnce ? "Question sent." : "Responsibility added.");
           await refreshAll({ background: false, forceRender: true });
         } catch (err) {
-          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (!isAuthenticated() || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
           if (err && err.status === 401) {
             handleUnauthorized("Owner token rejected. Sign in again to continue.");
             return;
@@ -3738,7 +5459,7 @@
 
       el.memoryAddForm.addEventListener("submit", async function (ev) {
         ev.preventDefault();
-        if (!sessionToken || memoryAddInFlight) return;
+        if (!isAuthenticated() || memoryAddInFlight) return;
         const workspace = getActiveMemoryWorkspace();
         const text = el.memoryText.value.trim();
         const source = el.memorySource.value.trim() || "owner";
@@ -3786,7 +5507,7 @@
             json: payload,
             signal: signal
           });
-          if (!sessionToken || (signal && signal.aborted)) return;
+          if (!isAuthenticated() || (signal && signal.aborted)) return;
           el.memoryText.value = "";
           el.memorySource.value = "";
           el.memoryDue.value = "";
@@ -3798,7 +5519,7 @@
           announce("Memory saved.");
           shouldReload = true;
         } catch (err) {
-          if (!sessionToken || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
+          if (!isAuthenticated() || (signal && signal.aborted) || (err && err.name === "AbortError")) return;
           if (err && err.status === 401) {
             handleUnauthorized("Owner token rejected. Sign in again to continue.");
             return;
@@ -3812,7 +5533,7 @@
             el.memoryAddBtn.textContent = "Save memory";
           }
         }
-        if (shouldReload && sessionToken) {
+        if (shouldReload && isAuthenticated()) {
           await loadMemory({ background: true });
         }
       });
@@ -3853,7 +5574,7 @@
       });
 
       document.addEventListener("visibilitychange", function () {
-        if (!sessionToken) return;
+        if (!isAuthenticated()) return;
         if (document.hidden) stopPolling();
         else refreshAll({ background: true });
       });
@@ -3863,15 +5584,175 @@
       });
 
       window.addEventListener("pageshow", function (ev) {
-        if (ev.persisted || (!sessionToken && !el.consoleView.hidden)) {
+        if (ev.persisted || (!isAuthenticated() && !el.consoleView.hidden)) {
           enterAuthView("", "info");
         }
       });
 
+      // --- View nav, PWA install, multimodal, Web Push & secure controls event wiring ---
+      document.querySelectorAll("[data-view]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          setActiveView(btn.getAttribute("data-view"));
+        });
+      });
+
+      if (el.tasksNewScheduledBtn) {
+        el.tasksNewScheduledBtn.addEventListener("click", function () {
+          setActiveView("inbox", { skipFocus: true });
+          setComposerMode("scheduled");
+          el.goalText.focus();
+        });
+      }
+
+      if (el.installPwaBtn) {
+        el.installPwaBtn.addEventListener("click", async function () {
+          if (!deferredInstallPrompt) return;
+          try {
+            deferredInstallPrompt.prompt();
+            await deferredInstallPrompt.userChoice;
+          } catch (_) {}
+          deferredInstallPrompt = null;
+          el.installPwaBtn.hidden = true;
+        });
+      }
+
+      window.addEventListener("beforeinstallprompt", function (ev) {
+        if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+        deferredInstallPrompt = ev;
+        if (el.installPwaBtn) el.installPwaBtn.hidden = false;
+      });
+
+      window.addEventListener("hashchange", function () {
+        if (!isAuthenticated()) return;
+        const v = parseHashView();
+        if (v) setActiveView(v);
+      });
+
+      // Automatic speech interruption on typing (barge-in)
+      el.goalText.addEventListener("input", function () {
+        if (isSpeaking) interruptSpeech();
+      });
+
+      if (el.mediaSpeakLatestBtn) {
+        el.mediaSpeakLatestBtn.addEventListener("click", speakLatestAssistantReply);
+      }
+      if (el.mediaInterruptSpeechBtn) {
+        el.mediaInterruptSpeechBtn.addEventListener("click", function () { interruptSpeech(); });
+      }
+      if (el.mediaCameraBtn) {
+        el.mediaCameraBtn.addEventListener("click", toggleCamera);
+      }
+      if (el.mediaCameraStopBtn) {
+        el.mediaCameraStopBtn.addEventListener("click", function () { stopCamera("Camera stopped."); });
+      }
+      if (el.mediaCameraSnapshotBtn) {
+        el.mediaCameraSnapshotBtn.addEventListener("click", function () { captureVideoSnapshot(el.mediaCameraVideo, "camera"); });
+      }
+      if (el.mediaScreenBtn) {
+        el.mediaScreenBtn.addEventListener("click", toggleScreenshare);
+      }
+      if (el.mediaScreenStopBtn) {
+        el.mediaScreenStopBtn.addEventListener("click", function () { stopScreenshare("Screenshare stopped."); });
+      }
+      if (el.mediaScreenSnapshotBtn) {
+        el.mediaScreenSnapshotBtn.addEventListener("click", function () { captureVideoSnapshot(el.mediaScreenVideo, "screen"); });
+      }
+      if (el.mediaQuickStopBtn) {
+        el.mediaQuickStopBtn.addEventListener("click", function () { stopAllLocalMedia(); });
+      }
+      if (el.mediaUploadBtn && el.mediaUploadInput) {
+        el.mediaUploadBtn.addEventListener("click", function () { el.mediaUploadInput.click(); });
+      }
+      if (el.workspaceUploadBtn && el.mediaUploadInput) {
+        el.workspaceUploadBtn.addEventListener("click", function () { el.mediaUploadInput.click(); });
+      }
+      if (el.mediaUploadInput) {
+        el.mediaUploadInput.addEventListener("change", async function () {
+          const files = el.mediaUploadInput.files;
+          if (!files || !files[0]) return;
+          const file = files[0];
+          try {
+            const buf = await file.arrayBuffer();
+            await uploadAttachmentPayload(file.name, file.type, new Uint8Array(buf), "upload");
+          } catch (_) {
+            showBanner(el.mediaStatusBanner, "Could not read selected file.", "error");
+          } finally {
+            el.mediaUploadInput.value = "";
+          }
+        });
+      }
+      if (el.deviceLabelInput) {
+        el.deviceLabelInput.addEventListener("input", updateMediaIndicators);
+      }
+      if (el.deviceHandoffBtn) {
+        el.deviceHandoffBtn.addEventListener("click", switchDeviceHandoff);
+      }
+      if (el.mediaStopAllBtn) {
+        el.mediaStopAllBtn.addEventListener("click", triggerEmergencyStop);
+      }
+      if (el.takeoverHandbackBtn) {
+        el.takeoverHandbackBtn.addEventListener("click", function () { runTakeoverAction("handback"); });
+      }
+      if (el.takeoverSelectBtn) {
+        el.takeoverSelectBtn.addEventListener("click", function () { runTakeoverAction("select_target"); });
+      }
+      if (el.takeoverStartBtn) {
+        el.takeoverStartBtn.addEventListener("click", function () { runTakeoverAction("start"); });
+      }
+      if (el.pushSubscribeBtn) {
+        el.pushSubscribeBtn.addEventListener("click", subscribeWebPush);
+      }
+      if (el.pushTestBtn) {
+        el.pushTestBtn.addEventListener("click", async function () {
+          if (!isAuthenticated()) return;
+          try {
+            const rep = await apiRequest("/api/push/test", { method: "POST", json: { urgency: "important", view: "inbox" } });
+            const n = rep && Array.isArray(rep.results) ? rep.results.length : 0;
+            showBanner(el.pushStatusBanner, n > 0
+              ? ("Processed " + n + " test push notification(s) [external=" + Boolean(rep.dispatch_enabled) + "].")
+              : "No active subscriptions to notify. Enable private push first.", "info");
+          } catch (err) {
+            showBanner(el.pushStatusBanner, err && err.message ? err.message : "Test push failed.", "error");
+          }
+        });
+      }
+      if (el.pushQuietForm) {
+        el.pushQuietForm.addEventListener("submit", async function (ev) {
+          ev.preventDefault();
+          if (!isAuthenticated()) return;
+          try {
+            const updated = await apiRequest("/api/push/config", {
+              method: "POST",
+              json: {
+                quiet_hours: {
+                  enabled: Boolean(el.pushQuietEnabled.checked),
+                  start_hour: Number(el.pushQuietStart.value) || 0,
+                  end_hour: Number(el.pushQuietEnd.value) || 0
+                }
+              }
+            });
+            pushConfig = Object.assign(defaultPushConfig(), updated || {}, { available: true });
+            renderConnectionsView();
+            showBanner(el.pushStatusBanner, "Quiet hours updated.", "info");
+          } catch (err) {
+            showBanner(el.pushStatusBanner, err && err.message ? err.message : "Could not save quiet hours.", "error");
+          }
+        });
+      }
+      if (el.passkeyRegisterBtn) {
+        el.passkeyRegisterBtn.addEventListener("click", registerPasskey);
+      }
+      if (el.passkeyVerifyBtn) {
+        el.passkeyVerifyBtn.addEventListener("click", function () { verifyPasskey("verify"); });
+      }
+
+      registerPWA();
+      updateMediaIndicators();
       setComposerMode("once");
       updateIntervalHint();
       updateNotifyButton();
       el.tokenInput.focus();
+      checkPasskeySession();
     })();
   </script>
 </body>

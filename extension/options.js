@@ -14,6 +14,7 @@
   const pairingTokenInput = document.getElementById("pairing-token");
   const connectBtn = document.getElementById("connect-btn");
   const disconnectBtn = document.getElementById("disconnect-btn");
+  const stopBtn = document.getElementById("stop-btn");
   const clearTokenBtn = document.getElementById("clear-token-btn");
   const connectionFeedback = document.getElementById("connection-feedback");
 
@@ -72,6 +73,7 @@
     const state = connected ? (status.state || "connected") : "disconnected";
     const labels = {
       connected: "Connected",
+      handback: "Handback Required",
       disconnected: "Disconnected",
       offline: "Offline",
       unauthorized: "Unauthorized",
@@ -86,9 +88,11 @@
     const parts = [];
     if (status.lastSuccessAt) parts.push(`Last server contact: ${status.lastSuccessAt}`);
     if (status.lastRequestAt) parts.push(`Last snapshot delivered: ${status.lastRequestAt}`);
+    if (status.lastHandbackReason) parts.push(`Last handback: ${status.lastHandbackReason}`);
     statusMeta.textContent = parts.join(" | ");
 
     disconnectBtn.disabled = !connected;
+    if (stopBtn) stopBtn.disabled = !connected;
   }
 
   function renderOrigins(origins, openOrigins) {
@@ -233,6 +237,19 @@
     await reconcileAndRender();
   });
 
+  if (stopBtn) {
+    stopBtn.addEventListener("click", async () => {
+      setFeedback(connectionFeedback, "", "");
+      try {
+        await sendBackgroundMessage({ type: "stop", reason: "Owner pressed Stop Immediately in extension." });
+        setFeedback(connectionFeedback, "ok", "Stopped immediately and cancelled active browser work.");
+      } catch (_) {
+        setFeedback(connectionFeedback, "error", "Failed to send immediate stop.");
+      }
+      await reconcileAndRender();
+    });
+  }
+
   clearTokenBtn.addEventListener("click", async () => {
     setFeedback(connectionFeedback, "", "");
     try {
@@ -285,8 +302,14 @@
 
   async function revokeOrigin(originToRemove) {
     setFeedback(originFeedback, "", "");
+    try {
+      await sendBackgroundMessage({ type: "revokeOrigin", origin: originToRemove });
+    } catch (_) {
+      // continue local cleanup even if worker is asleep
+    }
     const cfg = await loadConfig();
     cfg.grantedOrigins = cfg.grantedOrigins.filter((o) => o !== originToRemove);
+    cfg.openOrigins = cfg.openOrigins.filter((o) => o !== originToRemove);
     await saveConfig(cfg);
 
     const pattern = Lib.originToPermissionPattern(originToRemove);

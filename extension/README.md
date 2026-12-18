@@ -16,4 +16,4 @@ The extension receives the original request and ranks open tabs locally by title
 
 Enable **Allow opening pages** next to a permitted origin. This lets the server open URLs on that site in your signed-in browser. Page loads can use your session and trigger site behavior. Enable this only for trusted sites and servers.
 
-In **Ask once**, enter a source URL, enable browser tabs and select **Open the source URL in a background tab if needed**. The extension reuses an exact match or opens an inactive tab. Follow-ups use the same address. Redirects require a new request for the destination. The extension leaves the tab open.
+In **Ask once**, enter a source URL, enable browser tabs and select **Open the source URL in a background tab if needed**. The extension reuses an exact match or opens an inactive tab. Follow-ups use the same address. Redirects to other origins halt immediately without extraction. Revoking a site or pressing **Stop Immediately** aborts active navigation with zero further extraction. Login forms, MFA prompts, and CAPTCHA challenges halt extraction immediately and hand control back to you without attempting any bypass.

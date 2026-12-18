@@ -11,12 +11,16 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 )
 
 //go:embed index.html
 var embeddedIndexHTML []byte
+
+//go:embed activity.html
+var embeddedActivityHTML []byte
 
 func main() {
 	if len(os.Args) < 2 {
@@ -80,13 +84,17 @@ func runServe(args []string) error {
 	}
 
 	srv, err := newServer(store, ServerConfig{
-		OwnerToken:  ownerToken,
-		DeviceToken: deviceToken,
-		UIHTML:      embeddedIndexHTML,
+		OwnerToken:   ownerToken,
+		DeviceToken:  deviceToken,
+		UIHTML:       embeddedIndexHTML,
+		ActivityHTML: embeddedActivityHTML,
+		RPID:         os.Getenv("CONTINUANT_RP_ID"),
+		RPOrigins:    splitCSVEnv(os.Getenv("CONTINUANT_RP_ORIGINS")),
 	})
 	if err != nil {
 		return err
 	}
+	defer srv.Close()
 
 	ln, err := net.Listen("tcp", *listenAddr)
 	if err != nil {
@@ -107,7 +115,6 @@ func runServe(args []string) error {
 	}
 
 	srv.Start()
-	defer srv.Close()
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -130,4 +137,18 @@ func runServe(args []string) error {
 		}
 		return <-errCh
 	}
+}
+
+func splitCSVEnv(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }

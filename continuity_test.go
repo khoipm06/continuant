@@ -81,7 +81,7 @@ func TestContinuityInferenceOutageRestartPreservesEvidenceAndStepBudget(t *testi
 			return "INITIAL_BODY: release v2", nil
 		}
 
-		dir := t.TempDir()
+		dir := testPrivateDir(t)
 		store1, err := openStore(dir, clock)
 		if err != nil {
 			t.Fatalf("openStore 1: %v", err)
@@ -267,7 +267,7 @@ func TestContinuityInferenceOutageRestartPreservesEvidenceAndStepBudget(t *testi
 			return "page " + raw, nil
 		}
 
-		dir := t.TempDir()
+		dir := testPrivateDir(t)
 		store1, err := openStore(dir, clock)
 		if err != nil {
 			t.Fatalf("openStore 1: %v", err)
@@ -360,7 +360,7 @@ func TestContinuityBoundedRetriesExhaustionAndTemporaryVariants(t *testing.T) {
 		t.Setenv("CONTINUANT_BASE_URL", provider.URL+"/v1")
 		t.Setenv("CONTINUANT_API_KEY", "")
 
-		dir := t.TempDir()
+		dir := testPrivateDir(t)
 		store1, err := openStore(dir, clock)
 		if err != nil {
 			t.Fatalf("openStore 1: %v", err)
@@ -483,7 +483,7 @@ func TestContinuityBoundedRetriesExhaustionAndTemporaryVariants(t *testing.T) {
 		t.Setenv("CONTINUANT_BASE_URL", provider.URL+"/v1")
 		t.Setenv("CONTINUANT_API_KEY", "")
 
-		store, err := openStore(t.TempDir(), clock)
+		store, err := openStore(testPrivateDir(t), clock)
 		if err != nil {
 			t.Fatalf("openStore: %v", err)
 		}
@@ -543,7 +543,7 @@ func TestContinuityBoundedRetriesExhaustionAndTemporaryVariants(t *testing.T) {
 		t.Setenv("CONTINUANT_BASE_URL", "http://"+closedAddr+"/v1")
 		t.Setenv("CONTINUANT_API_KEY", "")
 
-		store, err := openStore(t.TempDir(), nil)
+		store, err := openStore(testPrivateDir(t), nil)
 		if err != nil {
 			t.Fatalf("openStore: %v", err)
 		}
@@ -642,7 +642,7 @@ func TestContinuityPermanentErrorsFailImmediatelyWithoutRetry(t *testing.T) {
 			t.Setenv("CONTINUANT_BASE_URL", provider.URL+"/v1")
 			t.Setenv("CONTINUANT_API_KEY", "sk-secret-key-123456")
 
-			store, err := openStore(t.TempDir(), nil)
+			store, err := openStore(testPrivateDir(t), nil)
 			if err != nil {
 				t.Fatalf("openStore: %v", err)
 			}
@@ -725,7 +725,7 @@ func TestContinuityPauseAndRevisionCancellationDuringOutages(t *testing.T) {
 			return "fetched-evidence", nil
 		}
 
-		dir := t.TempDir()
+		dir := testPrivateDir(t)
 		store1, err := openStore(dir, clock)
 		if err != nil {
 			t.Fatalf("openStore 1: %v", err)
@@ -855,7 +855,7 @@ func TestContinuityPauseAndRevisionCancellationDuringOutages(t *testing.T) {
 		releaseSlow := make(chan struct{})
 		var slowCalls atomic.Int32
 
-		store, err := openStore(t.TempDir(), clock)
+		store, err := openStore(testPrivateDir(t), clock)
 		if err != nil {
 			t.Fatalf("openStore: %v", err)
 		}
@@ -946,6 +946,218 @@ func TestContinuityPauseAndRevisionCancellationDuringOutages(t *testing.T) {
 			if item.ID == g.ID && (item.State != coordStateCompleted || item.Result != "Latest answer wins" || item.Error != "") {
 				t.Fatalf("stale outage worker overwrote superseded goal: %+v", item)
 			}
+		}
+	})
+}
+
+func TestContinuityBoundedSpecialistsAndDeviceRevocation(t *testing.T) {
+	t.Run("specialists_bounded_parallelism_shared_budget_and_parent_cancel", func(t *testing.T) {
+		store, err := openStore(testPrivateDir(t), nil)
+		if err != nil {
+			t.Fatalf("openStore: %v", err)
+		}
+		defer store.Close()
+
+		srv, err := newServer(store, ServerConfig{OwnerToken: testOwnerToken})
+		if err != nil {
+			t.Fatalf("newServer: %v", err)
+		}
+		defer srv.Close()
+
+		g, err := store.CreateGoalWithOptions("parallel-research", "", 0, GoalOptions{
+			Once:           true,
+			MaxSteps:       4,
+			MaxSpecialists: 2,
+		})
+		if err != nil {
+			t.Fatalf("CreateGoalWithOptions: %v", err)
+		}
+		rec, ok, err := store.ClaimDueGoalWithAttempt(time.Minute, 10*time.Second)
+		if err != nil || !ok {
+			t.Fatalf("ClaimDueGoalWithAttempt: %v %v", ok, err)
+		}
+
+		var active atomic.Int32
+		var maxActive atomic.Int32
+		runCtx, cancel := context.WithCancelCause(context.Background())
+		defer cancel(nil)
+
+		tasks := []SpecialistTask{
+			{
+				Name: "s1", Budget: 1,
+				Run: func(ctx context.Context, budget int) (string, int, error) {
+					c := active.Add(1)
+					for prev := maxActive.Load(); c > prev && !maxActive.CompareAndSwap(prev, c); prev = maxActive.Load() {
+					}
+					defer active.Add(-1)
+					time.Sleep(25 * time.Millisecond)
+					return "r1", 1, nil
+				},
+			},
+			{
+				Name: "s2", Budget: 1,
+				Run: func(ctx context.Context, budget int) (string, int, error) {
+					c := active.Add(1)
+					for prev := maxActive.Load(); c > prev && !maxActive.CompareAndSwap(prev, c); prev = maxActive.Load() {
+					}
+					defer active.Add(-1)
+					time.Sleep(25 * time.Millisecond)
+					return "r2", 1, nil
+				},
+			},
+			{
+				Name: "s3", Budget: 2,
+				Run: func(ctx context.Context, budget int) (string, int, error) {
+					c := active.Add(1)
+					for prev := maxActive.Load(); c > prev && !maxActive.CompareAndSwap(prev, c); prev = maxActive.Load() {
+					}
+					defer active.Add(-1)
+					return "r3", 2, nil
+				},
+			},
+			{
+				Name: "s4-over-budget", Budget: 1,
+				Run: func(ctx context.Context, budget int) (string, int, error) {
+					return "should-not-run", 1, nil
+				},
+			},
+		}
+		res, err := srv.RunSpecialists(runCtx, rec, tasks)
+		if err != nil {
+			t.Fatalf("RunSpecialists: %v", err)
+		}
+		if maxActive.Load() > 2 {
+			t.Fatalf("specialist concurrency = %d, want <= 2", maxActive.Load())
+		}
+		if !res[0].Committed || !res[1].Committed || !res[2].Committed {
+			t.Fatalf("first three specialists should commit: %+v", res)
+		}
+		if !errors.Is(res[3].Err, errBudgetExhausted) {
+			t.Fatalf("4th specialist err = %v, want errBudgetExhausted", res[3].Err)
+		}
+
+		// Now test parent pause cancelling an in-flight specialist and rejecting late commit.
+		_, _, err = store.TriggerRun(g.ID)
+		if err != nil {
+			t.Fatalf("TriggerRun: %v", err)
+		}
+		rec2, ok, err := store.ClaimDueGoalWithAttempt(time.Minute, 10*time.Second)
+		if err != nil || !ok {
+			t.Fatalf("ClaimDueGoalWithAttempt 2: %v %v", ok, err)
+		}
+		started := make(chan struct{}, 1)
+		parentCtx, cancelParent := context.WithCancelCause(context.Background())
+		srv.registerRun(rec2.ID, rec2.Revision, cancelParent)
+
+		doneCh := make(chan []SpecialistResult, 1)
+		go func() {
+			r, _ := srv.RunSpecialists(parentCtx, rec2, []SpecialistTask{{
+				Name: "cancelled-specialist", Budget: 1,
+				Run: func(ctx context.Context, budget int) (string, int, error) {
+					started <- struct{}{}
+					<-ctx.Done()
+					return "late-output", 1, nil
+				},
+			}})
+			doneCh <- r
+		}()
+		<-started
+		_, newRev, err := store.PauseGoal(rec2.ID)
+		if err != nil {
+			t.Fatalf("PauseGoal: %v", err)
+		}
+		srv.cancelGoalRunsBefore(rec2.ID, newRev)
+
+		out := <-doneCh
+		if len(out) != 1 || out[0].Committed {
+			t.Fatalf("paused parent specialist unexpectedly committed: %+v", out)
+		}
+	})
+
+	t.Run("device_revocation_persists_across_restart_and_blocks_resume", func(t *testing.T) {
+		dir := testPrivateDir(t)
+		store1, err := openStore(dir, nil)
+		if err != nil {
+			t.Fatalf("openStore 1: %v", err)
+		}
+		srv1, err := newServer(store1, ServerConfig{
+			OwnerToken:  testOwnerToken,
+			DeviceToken: testDeviceToken,
+			Decide: func(ctx context.Context, goal, evidence, previous string, tools plannerTools) (Decision, error) {
+				return Decision{Action: "read", Text: "notes.md"}, nil
+			},
+		})
+		if err != nil {
+			t.Fatalf("newServer 1: %v", err)
+		}
+		srv1.Start()
+		h1 := srv1.Handler()
+
+		cRec := testJSONReq(t, h1, http.MethodPost, "/api/goals", testOwnerToken, map[string]any{
+			"goal": "needs-device", "once": true, "device": true,
+		})
+		var g GoalView
+		_ = json.Unmarshal(cRec.Body.Bytes(), &g)
+		waitForGoal(t, store1, g.ID, func(v GoalView) bool { return v.State == coordStateWaiting && v.Pending == "notes.md" })
+
+		jobRec := testJSONReq(t, h1, http.MethodGet, "/api/device/job", testDeviceToken, nil)
+		if jobRec.Code != http.StatusOK {
+			t.Fatalf("initial GET /api/device/job = %d", jobRec.Code)
+		}
+		var job deviceJobResponse
+		_ = json.Unmarshal(jobRec.Body.Bytes(), &job)
+
+		// Revoke device connection.
+		if _, revoked, err := store1.RevokeConnection("device"); err != nil {
+			t.Fatalf("RevokeConnection: %v", err)
+		} else {
+			for id, rev := range revoked {
+				srv1.cancelGoalRunsBefore(id, rev)
+			}
+		}
+
+		// Revoked device is immediately rejected on both poll and result.
+		if rec := testJSONReq(t, h1, http.MethodGet, "/api/device/job", testDeviceToken, nil); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("revoked device GET /api/device/job = %d, want 401", rec.Code)
+		}
+		if rec := testJSONReq(t, h1, http.MethodPost, "/api/device/result", testDeviceToken, map[string]any{"id": job.ID, "text": "late"}); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("revoked device POST /api/device/result = %d, want 401", rec.Code)
+		}
+
+		// Resume rechecks grants and fails with 409 while device is revoked.
+		if rec := testJSONReq(t, h1, http.MethodPost, "/api/goals/"+g.ID+"/resume", testOwnerToken, nil); rec.Code != http.StatusConflict {
+			t.Fatalf("resume with revoked device = %d, want 409", rec.Code)
+		}
+
+		srv1.Close()
+		_ = store1.Close()
+
+		// Restart: device revocation persists.
+		store2, err := openStore(dir, nil)
+		if err != nil {
+			t.Fatalf("openStore 2: %v", err)
+		}
+		defer store2.Close()
+		if err := store2.Recover(true); err != nil {
+			t.Fatalf("Recover: %v", err)
+		}
+		srv2, err := newServer(store2, ServerConfig{
+			OwnerToken:  testOwnerToken,
+			DeviceToken: testDeviceToken,
+		})
+		if err != nil {
+			t.Fatalf("newServer 2: %v", err)
+		}
+		defer srv2.Close()
+		if rec := testJSONReq(t, srv2.Handler(), http.MethodGet, "/api/device/job", testDeviceToken, nil); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("revoked device after restart = %d, want 401", rec.Code)
+		}
+		// Explicitly re-selecting device with fresh generation allows resume again.
+		if _, err := store2.SelectConnection("device", "device-repaired-v2", "Laptop", "laptop-2", ""); err != nil {
+			t.Fatalf("SelectConnection: %v", err)
+		}
+		if rec := testJSONReq(t, srv2.Handler(), http.MethodPost, "/api/goals/"+g.ID+"/resume", testOwnerToken, nil); rec.Code != http.StatusOK {
+			t.Fatalf("resume after fresh device selection = %d %s", rec.Code, rec.Body.String())
 		}
 	})
 }

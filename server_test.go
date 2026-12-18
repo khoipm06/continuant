@@ -86,7 +86,7 @@ func TestValidateServerTokens(t *testing.T) {
 }
 
 func TestAuthSeparationAndValidation(t *testing.T) {
-	store, err := openStore(t.TempDir(), nil)
+	store, err := openStore(testPrivateDir(t), nil)
 	if err != nil {
 		t.Fatalf("openStore: %v", err)
 	}
@@ -204,7 +204,7 @@ func TestAuthSeparationAndValidation(t *testing.T) {
 }
 
 func TestGoalReviewBrowseOriginAndBounds(t *testing.T) {
-	store, err := openStore(t.TempDir(), nil)
+	store, err := openStore(testPrivateDir(t), nil)
 	if err != nil {
 		t.Fatalf("openStore: %v", err)
 	}
@@ -332,7 +332,7 @@ func TestGoalReviewBrowseOriginAndBounds(t *testing.T) {
 }
 
 func TestDeviceReadRestartIndependentWorkAndStale409(t *testing.T) {
-	dir := t.TempDir()
+	dir := testPrivateDir(t)
 
 	decideFn := func(ctx context.Context, goal, evidence, previous string, tools plannerTools) (Decision, error) {
 		switch goal {
@@ -521,7 +521,7 @@ func TestDeviceReadRestartIndependentWorkAndStale409(t *testing.T) {
 }
 
 func TestStaleWorkerResultsDiscardedOnPauseRunDeleteAndDuplicateSuppression(t *testing.T) {
-	store, err := openStore(t.TempDir(), nil)
+	store, err := openStore(testPrivateDir(t), nil)
 	if err != nil {
 		t.Fatalf("openStore: %v", err)
 	}
@@ -612,7 +612,7 @@ func TestStaleWorkerResultsDiscardedOnPauseRunDeleteAndDuplicateSuppression(t *t
 }
 
 func TestStaleWorkerDiscardedOnManualRunSupersede(t *testing.T) {
-	store, err := openStore(t.TempDir(), nil)
+	store, err := openStore(testPrivateDir(t), nil)
 	if err != nil {
 		t.Fatalf("openStore: %v", err)
 	}
@@ -678,7 +678,7 @@ func TestScheduledReviewWakeAndWaitAction(t *testing.T) {
 		return now
 	}
 
-	store, err := openStore(t.TempDir(), clock)
+	store, err := openStore(testPrivateDir(t), clock)
 	if err != nil {
 		t.Fatalf("openStore: %v", err)
 	}
@@ -751,7 +751,7 @@ func TestScheduledReviewWakeAndWaitAction(t *testing.T) {
 }
 
 func TestDeviceOptInBlocksUngrantedRead(t *testing.T) {
-	store, err := openStore(t.TempDir(), nil)
+	store, err := openStore(testPrivateDir(t), nil)
 	if err != nil {
 		t.Fatalf("openStore: %v", err)
 	}
@@ -799,7 +799,7 @@ func TestDeviceOptInBlocksUngrantedRead(t *testing.T) {
 
 func TestReviewDeadlineExpiryVsShutdownAndRevisionCancel(t *testing.T) {
 	t.Run("deadline_expiry_transitions_to_failed", func(t *testing.T) {
-		store, err := openStore(t.TempDir(), nil)
+		store, err := openStore(testPrivateDir(t), nil)
 		if err != nil {
 			t.Fatalf("openStore: %v", err)
 		}
@@ -830,7 +830,7 @@ func TestReviewDeadlineExpiryVsShutdownAndRevisionCancel(t *testing.T) {
 	})
 
 	t.Run("shutdown_leaves_running_for_recovery", func(t *testing.T) {
-		dir := t.TempDir()
+		dir := testPrivateDir(t)
 		store, err := openStore(dir, nil)
 		if err != nil {
 			t.Fatalf("openStore: %v", err)
@@ -875,7 +875,7 @@ func TestReviewDeadlineExpiryVsShutdownAndRevisionCancel(t *testing.T) {
 	})
 
 	t.Run("supersede_cancel_does_not_cancel_newer_revision", func(t *testing.T) {
-		store, err := openStore(t.TempDir(), nil)
+		store, err := openStore(testPrivateDir(t), nil)
 		if err != nil {
 			t.Fatalf("openStore: %v", err)
 		}
@@ -950,7 +950,7 @@ func TestReviewDeadlineExpiryVsShutdownAndRevisionCancel(t *testing.T) {
 
 func TestSchedulerSaturationAndPersistenceErrorBackoff(t *testing.T) {
 	t.Run("saturation_waits_for_slot_without_spin", func(t *testing.T) {
-		store, err := openStore(t.TempDir(), nil)
+		store, err := openStore(testPrivateDir(t), nil)
 		if err != nil {
 			t.Fatalf("openStore: %v", err)
 		}
@@ -1009,7 +1009,7 @@ func TestSchedulerSaturationAndPersistenceErrorBackoff(t *testing.T) {
 		if os.Geteuid() == 0 {
 			t.Skip("chmod 0500 does not block root writes")
 		}
-		dir := t.TempDir()
+		dir := testPrivateDir(t)
 		store, err := openStore(dir, nil)
 		if err != nil {
 			t.Fatalf("openStore: %v", err)
@@ -1063,7 +1063,7 @@ func TestSchedulerSaturationAndPersistenceErrorBackoff(t *testing.T) {
 
 func TestBrowseRestrictedAfterLocalEvidenceOrPriorReport(t *testing.T) {
 	t.Run("blocks_model_selected_path_and_query_after_device_read", func(t *testing.T) {
-		store, err := openStore(t.TempDir(), nil)
+		store, err := openStore(testPrivateDir(t), nil)
 		if err != nil {
 			t.Fatalf("openStore: %v", err)
 		}
@@ -1159,7 +1159,7 @@ func TestBrowseRestrictedAfterLocalEvidenceOrPriorReport(t *testing.T) {
 	})
 
 	t.Run("blocks_model_selected_url_after_prior_private_report", func(t *testing.T) {
-		store, err := openStore(t.TempDir(), nil)
+		store, err := openStore(testPrivateDir(t), nil)
 		if err != nil {
 			t.Fatalf("openStore: %v", err)
 		}
@@ -1225,7 +1225,7 @@ func TestBrowseRestrictedAfterLocalEvidenceOrPriorReport(t *testing.T) {
 // The client uses JSON escaping. An ASCII byte such as '<' can require six
 // bytes on the wire. A valid payload must reach the job lookup even then.
 func TestDeviceResultWireLimit(t *testing.T) {
-	store, err := openStore(t.TempDir(), nil)
+	store, err := openStore(testPrivateDir(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1253,7 +1253,7 @@ func TestSettingsAPIProfileAndEnvExposure(t *testing.T) {
 	t.Setenv("CONTINUANT_BROWSER_TOKEN", testBrowserToken)
 	t.Setenv("CONTINUANT_MODEL", "test-model-v1")
 
-	store, err := openStore(t.TempDir(), nil)
+	store, err := openStore(testPrivateDir(t), nil)
 	if err != nil {
 		t.Fatalf("openStore: %v", err)
 	}
@@ -1362,7 +1362,7 @@ func TestSettingsAPIProfileAndEnvExposure(t *testing.T) {
 }
 
 func TestGlobalPauseRevokesInFlightAndPendingJobsAcrossRestartAndResume(t *testing.T) {
-	dir := t.TempDir()
+	dir := testPrivateDir(t)
 	store1, err := openStore(dir, nil)
 	if err != nil {
 		t.Fatalf("openStore 1: %v", err)
@@ -1543,7 +1543,7 @@ func TestGlobalPauseRevokesInFlightAndPendingJobsAcrossRestartAndResume(t *testi
 }
 
 func TestOnceGoalAndFollowUpConversationSupersede(t *testing.T) {
-	store, err := openStore(t.TempDir(), nil)
+	store, err := openStore(testPrivateDir(t), nil)
 	if err != nil {
 		t.Fatalf("openStore: %v", err)
 	}
@@ -1678,7 +1678,7 @@ func TestOnceGoalAndFollowUpConversationSupersede(t *testing.T) {
 
 func TestGrantValidationBrowserIsolationAndRoutes(t *testing.T) {
 	t.Setenv("CONTINUANT_BROWSER_TOKEN", "")
-	storeUnavail, err := openStore(t.TempDir(), nil)
+	storeUnavail, err := openStore(testPrivateDir(t), nil)
 	if err != nil {
 		t.Fatalf("openStore unavail: %v", err)
 	}
@@ -1706,7 +1706,7 @@ func TestGrantValidationBrowserIsolationAndRoutes(t *testing.T) {
 	}
 	t.Setenv("CONTINUANT_BROWSER_TOKEN", testBrowserToken)
 
-	store, err := openStore(t.TempDir(), nil)
+	store, err := openStore(testPrivateDir(t), nil)
 	if err != nil {
 		t.Fatalf("openStore: %v", err)
 	}
@@ -1853,7 +1853,7 @@ func TestScheduledGoalRetriesTemporarilyUnavailableBrowser(t *testing.T) {
 		return now
 	}
 
-	store, err := openStore(t.TempDir(), clock)
+	store, err := openStore(testPrivateDir(t), clock)
 	if err != nil {
 		t.Fatalf("openStore: %v", err)
 	}
@@ -1937,7 +1937,7 @@ func TestUnavailableModelResumesFollowUpAfterRestart(t *testing.T) {
 	defer provider.Close()
 	t.Setenv("CONTINUANT_MODEL", "test")
 	t.Setenv("CONTINUANT_BASE_URL", provider.URL+"/v1")
-	dir := t.TempDir()
+	dir := testPrivateDir(t)
 	now := time.Now().UTC()
 	clock := func() time.Time { return now }
 	db, err := openStore(dir, clock)
@@ -1999,7 +1999,7 @@ func TestUnavailableModelResumesFollowUpAfterRestart(t *testing.T) {
 
 func TestOpenPageRequiresOwnerURLAndOneTimeBrowserGrant(t *testing.T) {
 	t.Setenv(browserTokenEnvVar, testBrowserToken)
-	db, err := openStore(t.TempDir(), nil)
+	db, err := openStore(testPrivateDir(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2033,7 +2033,7 @@ func TestOpenPageRequiresOwnerURLAndOneTimeBrowserGrant(t *testing.T) {
 
 func TestScheduledDeviceRefreshAfterConversationOnlyReply(t *testing.T) {
 	now := time.Now()
-	db, err := openStore(t.TempDir(), func() time.Time { return now })
+	db, err := openStore(testPrivateDir(t), func() time.Time { return now })
 	if err != nil {
 		t.Fatal(err)
 	}

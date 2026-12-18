@@ -1,8 +1,10 @@
 "use strict";
 
-importScripts("lib.js");
+if (typeof importScripts === "function") {
+  importScripts("lib.js");
+}
 
-const Lib = globalThis.ContinuantBrowserLib;
+const Lib = globalThis.ContinuantBrowserLib || (typeof require === "function" ? require("./lib.js") : null);
 const STORAGE_KEY = "continuantBrowserConfig";
 const STATUS_KEY = "continuantBrowserStatus";
 const POLL_ALARM_NAME = "continuant-browser-poll";
@@ -16,6 +18,7 @@ const NEXT_POLL_DELAY_ACTIVE_MS = 250;
 
 let pollInFlight = false;
 let generation = 0;
+let revocationEpoch = 0;
 let activeFetchAbort = null;
 let scheduledPollTimer = null;
 
@@ -25,7 +28,9 @@ function defaultStatus() {
     message: "Disconnected (opt-in required).",
     lastPollAt: "",
     lastSuccessAt: "",
-    lastRequestAt: ""
+    lastRequestAt: "",
+    lastHandbackReason: "",
+    lastHandbackUrl: ""
   };
 }
 
@@ -137,6 +142,7 @@ async function ensurePollAlarm() {
 
 async function stopPolling() {
   generation++;
+  revocationEpoch++;
   pollInFlight = false;
   clearScheduledPollTimer();
   abortActiveFetch();
@@ -198,7 +204,36 @@ function extractVisiblePageText(expectedOrigin, maxExcerptBytes) {
       origin: window.location.origin,
       url: window.location.href,
       title: String(document.title || ""),
-      text: ""
+      text: "",
+      handbackReason: ""
+    };
+  }
+
+  // Read-only handback checks: never read input values, never mutate DOM, never bypass gates.
+  const hasCaptchaWidget = Boolean(
+    document.querySelector(
+      '.g-recaptcha, .h-captcha, .cf-turnstile, [data-sitekey], altcha-widget, iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare.com"]'
+    )
+  );
+  if (hasCaptchaWidget) {
+    return {
+      ok: true,
+      origin: window.location.origin,
+      url: window.location.href,
+      title: String(document.title || ""),
+      text: "",
+      handbackReason: "captcha"
+    };
+  }
+  const hasPasswordInput = Boolean(document.querySelector('input[type="password"]'));
+  if (hasPasswordInput) {
+    return {
+      ok: true,
+      origin: window.location.origin,
+      url: window.location.href,
+      title: String(document.title || ""),
+      text: "",
+      handbackReason: "login"
     };
   }
 
@@ -324,20 +359,26 @@ function extractVisiblePageText(expectedOrigin, maxExcerptBytes) {
     origin: window.location.origin,
     url: window.location.href,
     title: String(document.title || ""),
-    text
+    text,
+    handbackReason: ""
   };
 }
 
-async function readPermittedTabOnDemand(candidate, maxExcerptBytes, pairing, opening = false) {
+async function readPermittedTabOnDemand(candidate, maxExcerptBytes, pairing, opening = false, startRevEpoch = revocationEpoch) {
   const expectedOrigin = candidate.origin;
+  if (revocationEpoch !== startRevEpoch) {
+    return null;
+  }
 
   // Pre-execution check #1: confirm extension is still connected and origin is still granted.
   const cfgBefore = await loadConfig();
-  if (!samePairing(pairing, cfgBefore) || !cfgBefore.grantedOrigins.includes(expectedOrigin) ||
-      (opening && !cfgBefore.openOrigins.includes(expectedOrigin))) {
+  if (revocationEpoch !== startRevEpoch || !samePairing(pairing, cfgBefore) || !Lib.isOriginPermitted(expectedOrigin, cfgBefore, opening)) {
     return null;
   }
   if (!(await hasHostPermissionForOrigin(expectedOrigin))) {
+    return null;
+  }
+  if (revocationEpoch !== startRevEpoch) {
     return null;
   }
 
@@ -348,11 +389,30 @@ async function readPermittedTabOnDemand(candidate, maxExcerptBytes, pairing, ope
   } catch (_) {
     return null;
   }
-  if (!liveTab || liveTab.incognito === true || liveTab.discarded === true) {
+  if (revocationEpoch !== startRevEpoch || !liveTab || liveTab.incognito === true || liveTab.discarded === true) {
     return null;
   }
   const safeBefore = Lib.sanitizeTabUrl(liveTab.url);
   if (!safeBefore || safeBefore.origin !== expectedOrigin || liveTab.url !== candidate.url) {
+    return null;
+  }
+
+  // Check URL and title for login/MFA/CAPTCHA before injecting extractor.
+  const preSignal = Lib.detectHandbackSignal({
+    url: safeBefore.url,
+    title: liveTab.title || candidate.title || "",
+    text: ""
+  });
+  if (preSignal.required) {
+    return {
+      handback: true,
+      reason: preSignal.reason,
+      url: safeBefore.url,
+      origin: expectedOrigin
+    };
+  }
+
+  if (revocationEpoch !== startRevEpoch) {
     return null;
   }
 
@@ -368,6 +428,10 @@ async function readPermittedTabOnDemand(candidate, maxExcerptBytes, pairing, ope
     return null;
   }
 
+  if (revocationEpoch !== startRevEpoch) {
+    return null;
+  }
+
   const first = Array.isArray(results) && results[0] ? results[0].result : null;
   if (!first || first.ok !== true || first.origin !== expectedOrigin || first.url !== candidate.url) {
     return null;
@@ -375,8 +439,7 @@ async function readPermittedTabOnDemand(candidate, maxExcerptBytes, pairing, ope
 
   // Post-execution check: verify tab did not navigate away or get revoked/disconnected.
   const cfgAfter = await loadConfig();
-  if (!samePairing(pairing, cfgAfter) || !cfgAfter.grantedOrigins.includes(expectedOrigin) ||
-      (opening && !cfgAfter.openOrigins.includes(expectedOrigin))) {
+  if (revocationEpoch !== startRevEpoch || !samePairing(pairing, cfgAfter) || !Lib.isOriginPermitted(expectedOrigin, cfgAfter, opening)) {
     return null;
   }
   if (!(await hasHostPermissionForOrigin(expectedOrigin))) {
@@ -400,6 +463,29 @@ async function readPermittedTabOnDemand(candidate, maxExcerptBytes, pairing, ope
     return null;
   }
 
+  if (first.handbackReason) {
+    return {
+      handback: true,
+      reason: first.handbackReason,
+      url: safeResultUrl.url,
+      origin: expectedOrigin
+    };
+  }
+
+  const postSignal = Lib.detectHandbackSignal({
+    url: safeResultUrl.url,
+    title: first.title || liveTab.title || candidate.title || "",
+    text: typeof first.text === "string" ? first.text : ""
+  });
+  if (postSignal.required) {
+    return {
+      handback: true,
+      reason: postSignal.reason,
+      url: safeResultUrl.url,
+      origin: expectedOrigin
+    };
+  }
+
   return {
     title: first.title || liveTab.title || candidate.title || "",
     url: safeResultUrl.url,
@@ -409,8 +495,12 @@ async function readPermittedTabOnDemand(candidate, maxExcerptBytes, pairing, ope
 }
 
 // Navigation is separate from tab search. A browser grant alone never opens a URL.
-async function openRequestedPage(cfg, job, tabs, origins, maxBytes) {
-  const fail = error => ({ id: job.id, tabs: [], permitted_origins: origins.length, error });
+async function openRequestedPage(cfg, job, tabs, origins, maxBytes, startRevEpoch = revocationEpoch) {
+  const gen = Number(job.generation) || 0;
+  const fail = error => ({ id: job.id, generation: gen, tabs: [], permitted_origins: origins.length, error });
+  if (revocationEpoch !== startRevEpoch) {
+    return null;
+  }
   let target;
   try {
     target = new URL(job.open_url);
@@ -422,10 +512,14 @@ async function openRequestedPage(cfg, job, tabs, origins, maxBytes) {
       origin === cfg.serverOrigin || !origins.includes(origin)) {
     return fail("This site is not permitted for browser access.");
   }
+  if (job.target_origin && job.target_origin !== origin) {
+    return fail("Navigation target origin mismatch.");
+  }
   const current = await loadConfig();
-  if (!samePairing(cfg, current) || !current.openOrigins.includes(origin) ||
+  if (revocationEpoch !== startRevEpoch || !samePairing(cfg, current) ||
+      !Lib.isOriginPermitted(origin, current, true) ||
       !(await hasHostPermissionForOrigin(origin))) {
-    return fail("Enable Allow opening pages for this site in the extension options.");
+    return null;
   }
   let tab = tabs.find(t => !t.incognito && !t.discarded && (t.pendingUrl || t.url) === target.href);
   try {
@@ -436,21 +530,96 @@ async function openRequestedPage(cfg, job, tabs, origins, maxBytes) {
     }
     const until = Date.now() + Math.min(10000, job.deadline_ms || 10000);
     do {
+      if (revocationEpoch !== startRevEpoch) {
+        return null;
+      }
       const latest = await loadConfig();
-      if (!samePairing(cfg, latest) || !latest.openOrigins.includes(origin)) {
-        return fail("Page opening permission was revoked.");
+      if (revocationEpoch !== startRevEpoch || !samePairing(cfg, latest) ||
+          !Lib.isOriginPermitted(origin, latest, true) ||
+          !(await hasHostPermissionForOrigin(origin))) {
+        return null;
       }
       tab = await chrome.tabs.get(tab.id);
+      if (revocationEpoch !== startRevEpoch) {
+        return null;
+      }
+      const liveUrl = tab.pendingUrl || tab.url || "";
+      if (liveUrl && liveUrl !== "about:blank") {
+        let liveParsed = null;
+        try {
+          liveParsed = new URL(liveUrl);
+        } catch (_) {
+          liveParsed = null;
+        }
+        // Never silently follow cross-origin redirects or target swaps.
+        if (!liveParsed || liveParsed.protocol !== "https:" || liveParsed.origin !== origin) {
+          return fail("Navigation redirected to a different target; halted without extraction.");
+        }
+        const liveSignal = Lib.detectHandbackSignal({
+          url: liveUrl,
+          title: tab.title || "",
+          text: ""
+        });
+        if (liveSignal.required) {
+          const safeHB = Lib.sanitizeTabUrl(liveUrl);
+          await updateStatus({
+            state: "handback",
+            message: `Handback required (${liveSignal.reason}) on ${origin}.`,
+            lastHandbackReason: liveSignal.reason,
+            lastHandbackUrl: safeHB ? safeHB.url : origin
+          });
+          return {
+            id: job.id,
+            generation: gen,
+            tabs: [],
+            matched_count: 0,
+            scanned_count: tabs.length,
+            permitted_origins: origins.length,
+            handback_reason: liveSignal.reason,
+            handback_url: safeHB ? safeHB.url : origin,
+            error: ""
+          };
+        }
+      }
       if (tab.status === "complete" && !tab.pendingUrl && tab.url === target.href) {
-        const item = await readPermittedTabOnDemand({ id: tab.id, url: target.href, origin }, maxBytes, cfg, true);
+        const item = await readPermittedTabOnDemand({ id: tab.id, url: target.href, origin }, maxBytes, cfg, true, startRevEpoch);
+        if (revocationEpoch !== startRevEpoch) {
+          return null;
+        }
+        if (item && item.handback === true) {
+          await updateStatus({
+            state: "handback",
+            message: `Handback required (${item.reason}) on ${origin}.`,
+            lastHandbackReason: item.reason,
+            lastHandbackUrl: item.url
+          });
+          return {
+            id: job.id,
+            generation: gen,
+            tabs: [],
+            matched_count: 0,
+            scanned_count: tabs.length,
+            permitted_origins: origins.length,
+            handback_reason: item.reason,
+            handback_url: item.url,
+            error: ""
+          };
+        }
         if (item) {
-          return { id: job.id, tabs: Lib.boundResultTabs([item], { maxExcerptBytes: maxBytes }),
-            matched_count: 1, scanned_count: tabs.length, permitted_origins: origins.length };
+          return {
+            id: job.id,
+            generation: gen,
+            tabs: Lib.boundResultTabs([item], { maxExcerptBytes: maxBytes }),
+            matched_count: 1,
+            scanned_count: tabs.length,
+            permitted_origins: origins.length,
+            error: ""
+          };
         }
         break;
       }
       if (tab.status === "complete" && !tab.pendingUrl && tab.url && tab.url !== "about:blank") break;
-      await new Promise(resolve => setTimeout(resolve, 150));
+      await new Promise(resolve => setTimeout(resolve, 50));
     } while (Date.now() < until);
   } catch {
     return fail("Could not open or inspect the requested page.");
@@ -458,11 +627,19 @@ async function openRequestedPage(cfg, job, tabs, origins, maxBytes) {
   return fail("The page moved, closed or did not finish loading. Check the tab and its address.");
 }
 
-async function fulfillBrowserRequest(cfg, job) {
+async function fulfillBrowserRequest(cfg, job, startRevEpoch = revocationEpoch) {
+  const gen = Number(job.generation) || 0;
+  if (revocationEpoch !== startRevEpoch) {
+    return null;
+  }
   const activeOrigins = await resolveActiveGrantedOrigins(cfg.grantedOrigins);
+  if (revocationEpoch !== startRevEpoch) {
+    return null;
+  }
   if (activeOrigins.length === 0) {
     return {
       id: job.id,
+      generation: gen,
       tabs: [],
       matched_count: 0,
       scanned_count: 0,
@@ -477,6 +654,7 @@ async function fulfillBrowserRequest(cfg, job) {
   } catch (_) {
     return {
       id: job.id,
+      generation: gen,
       tabs: [],
       matched_count: 0,
       scanned_count: 0,
@@ -498,16 +676,57 @@ async function fulfillBrowserRequest(cfg, job) {
     Math.min(Lib.DEFAULT_MAX_TOTAL_BYTES, Number(job.max_total_bytes) || Lib.DEFAULT_MAX_TOTAL_BYTES)
   );
 
-  if (job.open_url) return openRequestedPage(cfg, job, allTabs, activeOrigins, maxExcerptBytes);
-  const selection = Lib.selectRelevantTabs(allTabs, activeOrigins, job.query || "", maxTabs);
+  if (job.open_url) return openRequestedPage(cfg, job, allTabs, activeOrigins, maxExcerptBytes, startRevEpoch);
+
+  const scopedOrigins = job.target_origin
+    ? activeOrigins.filter(o => o === job.target_origin)
+    : activeOrigins;
+  if (scopedOrigins.length === 0) {
+    return {
+      id: job.id,
+      generation: gen,
+      tabs: [],
+      matched_count: 0,
+      scanned_count: allTabs.length,
+      permitted_origins: 0,
+      error: "requested origin is not granted in extension"
+    };
+  }
+
+  const selection = Lib.selectRelevantTabs(allTabs, scopedOrigins, job.query || "", maxTabs);
   const extracted = [];
 
   for (const candidate of selection.selected) {
-    const stillCfg = await loadConfig();
-    if (!stillCfg.connected) {
+    if (revocationEpoch !== startRevEpoch) {
       return null;
     }
-    const item = await readPermittedTabOnDemand(candidate, maxExcerptBytes, cfg);
+    const stillCfg = await loadConfig();
+    if (!samePairing(cfg, stillCfg)) {
+      return null;
+    }
+    const item = await readPermittedTabOnDemand(candidate, maxExcerptBytes, cfg, false, startRevEpoch);
+    if (revocationEpoch !== startRevEpoch) {
+      return null;
+    }
+    if (item && item.handback === true) {
+      await updateStatus({
+        state: "handback",
+        message: `Handback required (${item.reason}) on ${item.origin}.`,
+        lastHandbackReason: item.reason,
+        lastHandbackUrl: item.url
+      });
+      return {
+        id: job.id,
+        generation: gen,
+        tabs: [],
+        matched_count: selection.matchedCount,
+        scanned_count: selection.scannedCount,
+        permitted_origins: scopedOrigins.length,
+        handback_reason: item.reason,
+        handback_url: item.url,
+        error: ""
+      };
+    }
     if (item) {
       extracted.push(item);
     }
@@ -521,10 +740,11 @@ async function fulfillBrowserRequest(cfg, job) {
 
   return {
     id: job.id,
+    generation: gen,
     tabs: boundedTabs,
     matched_count: selection.matchedCount,
     scanned_count: selection.scannedCount,
-    permitted_origins: activeOrigins.length,
+    permitted_origins: scopedOrigins.length,
     error: ""
   };
 }
@@ -659,18 +879,18 @@ async function pollOnce(reason) {
     }
 
     // A long poll can span a change of origin grants or a new pairing.
+    const startRevEpoch = revocationEpoch;
     const current = await loadConfig();
-    if (epoch !== generation || !samePairing(cfg, current)) return;
-    const payload = await fulfillBrowserRequest(current, job);
+    if (epoch !== generation || revocationEpoch !== startRevEpoch || !samePairing(cfg, current)) return;
+    const payload = await fulfillBrowserRequest(current, job, startRevEpoch);
     if (!payload) {
-      // Disconnected mid-request; do not post result.
+      // Disconnected, stopped, or revoked mid-request; do not post result.
       return;
     }
 
     const latestCfg = await loadConfig();
-    if (epoch !== generation || !samePairing(cfg, latestCfg) ||
-        payload.tabs.some(tab => !latestCfg.grantedOrigins.includes(tab.origin) ||
-          (job.open_url && !latestCfg.openOrigins.includes(tab.origin)))) {
+    if (epoch !== generation || revocationEpoch !== startRevEpoch || !samePairing(cfg, latestCfg) ||
+        payload.tabs.some(tab => !Lib.isOriginPermitted(tab.origin, latestCfg, Boolean(job.open_url)))) {
       return;
     }
 
@@ -801,12 +1021,42 @@ async function handleConnect() {
 }
 
 async function handleDisconnect() {
+  revocationEpoch++;
   const cfg = await loadConfig();
   await saveConfig(Object.assign({}, cfg, { connected: false }));
   await stopPolling();
   await updateStatus({
     state: "disconnected",
     message: "Disconnected by user."
+  });
+  return { ok: true };
+}
+
+async function handleStop(reason) {
+  revocationEpoch++;
+  const cfg = await loadConfig();
+  await saveConfig(Object.assign({}, cfg, { connected: false }));
+  await stopPolling();
+  await updateStatus({
+    state: "disconnected",
+    message: reason || "Stopped immediately by owner; all active browser requests cancelled."
+  });
+  return { ok: true };
+}
+
+async function handleRevokeOrigin(originToRevoke) {
+  revocationEpoch++;
+  const parsed = Lib.normalizeTabOrigin(originToRevoke);
+  const cfg = await loadConfig();
+  if (parsed.ok) {
+    cfg.grantedOrigins = cfg.grantedOrigins.filter((o) => o !== parsed.origin);
+    cfg.openOrigins = cfg.openOrigins.filter((o) => o !== parsed.origin);
+    await saveConfig(cfg);
+  }
+  await updateStatus({
+    message: parsed.ok
+      ? `Revoked ${parsed.origin}; halted active extraction for that origin.`
+      : "Origin revoked; active extraction halted."
   });
   return { ok: true };
 }
@@ -837,6 +1087,7 @@ async function handleStartupOrInstall() {
 }
 
 async function handlePermissionsRemoved() {
+  revocationEpoch++;
   const cfg = await loadConfig();
   let changed = false;
   const remaining = await resolveActiveGrantedOrigins(cfg.grantedOrigins);
@@ -889,7 +1140,18 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
     });
   }
 
-  chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (
+      !sender ||
+      typeof chrome.runtime.id !== "string" ||
+      !chrome.runtime.id ||
+      sender.id !== chrome.runtime.id
+    ) {
+      if (typeof sendResponse === "function") {
+        sendResponse({ ok: false, error: "Unauthorized message sender." });
+      }
+      return false;
+    }
     const type = message && message.type;
     (async () => {
       switch (type) {
@@ -897,6 +1159,10 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
           return await handleConnect();
         case "disconnect":
           return await handleDisconnect();
+        case "stop":
+          return await handleStop(message && typeof message.reason === "string" ? message.reason : "");
+        case "revokeOrigin":
+          return await handleRevokeOrigin(message && message.origin);
         default:
           return { ok: false, error: "Unknown message type." };
       }
@@ -905,4 +1171,29 @@ if (typeof chrome !== "undefined" && chrome.runtime) {
       .catch(() => sendResponse({ ok: false, error: "Internal extension error." }));
     return true;
   });
+}
+
+if (typeof module === "object" && module.exports) {
+  module.exports = {
+    extractVisiblePageText,
+    readPermittedTabOnDemand,
+    openRequestedPage,
+    fulfillBrowserRequest,
+    handleConnect,
+    handleDisconnect,
+    handleStop,
+    handleRevokeOrigin,
+    handlePermissionsRemoved,
+    loadConfig,
+    saveConfig,
+    loadStatus,
+    getRevocationEpoch: () => revocationEpoch,
+    resetTestState: () => {
+      pollInFlight = false;
+      generation = 0;
+      revocationEpoch = 0;
+      activeFetchAbort = null;
+      scheduledPollTimer = null;
+    }
+  };
 }

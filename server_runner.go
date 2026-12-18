@@ -13,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -59,6 +60,33 @@ func (s *Server) Close() {
 	s.closeOnce.Do(func() {
 		s.cancel()
 		s.wg.Wait()
+		if s.desktop != nil {
+			s.desktop.StopAll("server closing")
+		}
+		if s.isoDesktopDriver != nil {
+			_ = s.isoDesktopDriver.Close()
+		}
+		if s.browserSessions != nil {
+			s.browserSessions.StopAll("server closing")
+		}
+		if s.browserBroker != nil {
+			s.browserBroker.StopAll("server closing")
+		}
+		if s.usesDefaultBrowserBroker {
+			defaultBrowserBroker.StopAll("server closing")
+		}
+		if s.ambient != nil {
+			s.ambient.Close()
+		}
+		if s.ambientReceiver != nil {
+			_ = s.ambientReceiver.SetEnabled(false)
+		}
+		if s.controlHub != nil {
+			s.controlHub.Stop("server closing")
+		}
+		if s.media != nil {
+			_ = s.media.Close()
+		}
 	})
 }
 
@@ -163,6 +191,7 @@ func (s *Server) schedulerLoop() {
 	var errStreak int
 	for {
 		status := s.dispatchDue()
+		initDeferred := s.tickInitiative()
 		s.pruneMinRev()
 
 		stopTimer()
@@ -184,7 +213,7 @@ func (s *Server) schedulerLoop() {
 			timerCh = timer.C
 		case dispatchIdle:
 			errStreak = 0
-			if nextAt, ok := s.store.NextWakeTime(); ok {
+			if nextAt, ok := s.nextWakeTime(initDeferred); ok {
 				wait := nextAt.Sub(s.now().UTC())
 				if wait <= 0 {
 					wait = coordIdleZeroWaitFloor
@@ -213,6 +242,127 @@ func (s *Server) schedulerLoop() {
 	}
 }
 
+func (s *Server) nextWakeTime(initDeferred bool) (time.Time, bool) {
+	nextAt, ok := s.store.NextWakeTime()
+	_, paused := s.store.Settings()
+	if !paused && s.initiative != nil {
+		if initAt, initOK := s.initiative.NextWakeTime(); initOK {
+			now := s.now().UTC()
+			if initDeferred && !initAt.After(now) {
+				initAt = now.Add(time.Minute)
+			}
+			if !ok || initAt.Before(nextAt) {
+				nextAt = initAt
+				ok = true
+			}
+		}
+	}
+	return nextAt, ok
+}
+
+func (s *Server) tickInitiative() bool {
+	if s.initiative == nil || s.ctx.Err() != nil {
+		return false
+	}
+	_, paused := s.store.Settings()
+	if paused {
+		return false
+	}
+	now := s.now().UTC()
+	res, err := s.initiative.Tick(now, s.deliverInitiativeDigest, s.deliverInitiativeNotification)
+	if err != nil {
+		log.Printf("continuant: initiative tick: %v", err)
+		return true
+	}
+	return len(res.SkippedDigests) > 0
+}
+
+func (s *Server) deliverInitiativeDigest(d ProactiveDigest) error {
+	if s.media == nil {
+		return nil
+	}
+	urg := "important"
+	for _, it := range d.Items {
+		if it.Urgency == UrgencyCritical {
+			urg = "critical"
+			break
+		}
+	}
+	ev := PushEvent{
+		Urgency: urg,
+		Tag:     d.DedupeKey,
+		View:    "inbox",
+	}
+	if ev.Tag == "" {
+		ev.Tag = "digest:" + d.ID
+	}
+	if s.initiative != nil && s.initiative.Attention().LockScreenShowPrivate {
+		ev.PrivateTitle = fmt.Sprintf("%s digest (%s)", d.Kind, d.Workspace)
+		ev.PrivateBody = d.LockScreenPreview
+	}
+	_, err := s.media.NotifyPush(s.ctx, ev)
+	return err
+}
+
+func (s *Server) deliverInitiativeNotification(n InitiativeNotification) error {
+	if s.media == nil {
+		return nil
+	}
+	urg := strings.TrimSpace(string(n.Urgency))
+	if urg == "" {
+		urg = "important"
+	}
+	ev := PushEvent{
+		Urgency: urg,
+		Tag:     n.DedupeKey,
+		View:    "inbox",
+	}
+	if ev.Tag == "" {
+		ev.Tag = "notify:" + n.ID
+	}
+	if s.initiative != nil && s.initiative.Attention().LockScreenShowPrivate {
+		ev.PrivateTitle = n.Title
+		ev.PrivateBody = n.LockScreenPreview
+	}
+	_, err := s.media.NotifyPush(s.ctx, ev)
+	return err
+}
+
+func (s *Server) assistantMemoryEvidence(g GoalRecord, query string) (string, map[string]uint64) {
+	ws := strings.TrimSpace(g.Workspace)
+	if ws == "" || s.memory == nil {
+		return "", nil
+	}
+	res, err := memoryRetrieveForAssistant(s.memory, AssistantRetrievalRequest{
+		Workspace:          ws,
+		Subject:            retrievalDefaultSubject,
+		Query:              query,
+		Audience:           retrievalAudienceOwner,
+		IncludeDerived:     true,
+		IncludeCommitments: true,
+	})
+	if err != nil {
+		return "", nil
+	}
+	if strings.TrimSpace(res.PromptContext) == "" && strings.TrimSpace(query) != "" {
+		res, err = memoryRetrieveForAssistant(s.memory, AssistantRetrievalRequest{
+			Workspace:          ws,
+			Subject:            retrievalDefaultSubject,
+			Audience:           retrievalAudienceOwner,
+			IncludeDerived:     true,
+			IncludeCommitments: true,
+		})
+		if err != nil {
+			return "", nil
+		}
+	}
+	ctxText := strings.TrimSpace(res.PromptContext)
+	if ctxText == "" {
+		return "", nil
+	}
+	return ctxText, cloneSourceVersions(res.SourceVersions)
+}
+
 func (s *Server) dispatchDue() dispatchStatus {
 	for {
 		if s.ctx.Err() != nil {
@@ -224,7 +374,7 @@ func (s *Server) dispatchDue() dispatchStatus {
 			return dispatchSaturated
 		}
 
-		rec, ok, err := s.store.ClaimDueGoal()
+		rec, ok, err := s.store.ClaimDueGoalWithAttempt(s.reviewTimeout, s.jobLease)
 		if err != nil {
 			<-s.sem
 			log.Printf("continuant: claim due goal: %v", err)
@@ -235,8 +385,21 @@ func (s *Server) dispatchDue() dispatchStatus {
 			return dispatchIdle
 		}
 
+		timeout := s.reviewTimeout
+		if rec.Attempt != nil && !rec.Attempt.Deadline.IsZero() {
+			rem := rec.Attempt.Deadline.Sub(s.now().UTC())
+			if rem <= 0 {
+				s.commitFailure(rec.ID, rec.Revision, "review timed out")
+				<-s.sem
+				continue
+			}
+			if rem < timeout {
+				timeout = rem
+			}
+		}
+
 		runBaseCtx, cancelUser := context.WithCancelCause(s.ctx)
-		runCtx, cancelTimeout := context.WithTimeoutCause(runBaseCtx, s.reviewTimeout, errReviewTimedOut)
+		runCtx, cancelTimeout := context.WithTimeoutCause(runBaseCtx, timeout, errReviewTimedOut)
 		if !s.registerRun(rec.ID, rec.Revision, cancelUser) {
 			cancelTimeout()
 			cancelUser(errRunSuperseded)
@@ -278,8 +441,23 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 	if g.Session != nil {
 		session = *g.Session
 		session.Completed = append([]Decision(nil), session.Completed...)
+		session.MemorySourceVersions = cloneSourceVersions(g.Session.MemorySourceVersions)
 	}
 	session.Evidence = coordTruncateUTF8(session.Evidence, coordMaxEvidenceBytes)
+	memSourceVersions := cloneSourceVersions(session.MemorySourceVersions)
+	if len(memSourceVersions) > 0 && s.memory != nil {
+		if mh, ok := memoryHandlerFromHTTP(s.memory); ok {
+			if err := mh.CheckSourceVersions(memSourceVersions); err != nil {
+				s.commitFailure(g.ID, g.Revision, "review aborted: memory source changed or forgotten")
+				return
+			}
+		}
+	}
+
+	maxSteps := g.effectiveMaxSteps()
+	if g.Attempt != nil && g.Attempt.MaxSteps > 0 {
+		maxSteps = g.Attempt.MaxSteps
+	}
 
 	if g.URL != "" && !g.OpenPage && !session.InitialFetched {
 		if s.handleRunCtxErr(ctx, g) {
@@ -298,10 +476,19 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 		session.Evidence = coordAppendEvidence(session.Evidence, "source "+g.URL, pageText)
 		session.InitialFetched = true
 		session.Completed = append(session.Completed, Decision{Action: "browse", Text: g.URL})
+		if applied, err := s.store.CheckpointSession(g.ID, g.Revision, session); err != nil {
+			log.Printf("continuant: checkpoint initial fetch for %s: %v", g.ID, err)
+		} else if !applied {
+			return
+		}
 	}
 
 	if g.Browser && !session.BrowserFetched {
 		if s.handleRunCtxErr(ctx, g) {
+			return
+		}
+		if s.store.IsConnectionRevoked("browser") {
+			s.commitFailure(g.ID, g.Revision, "cannot read browser: browser connection revoked")
 			return
 		}
 		if os.Getenv(browserTokenEnvVar) == "" {
@@ -333,28 +520,42 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 		session.Evidence = coordAppendEvidence(session.Evidence, "browser", browserText)
 		session.BrowserFetched = true
 		session.PrivateEvidence = true
+		if applied, err := s.store.CheckpointSession(g.ID, g.Revision, session); err != nil {
+			log.Printf("continuant: checkpoint browser evidence for %s: %v", g.ID, err)
+		} else if !applied {
+			return
+		}
 	}
 
 	activeGoal, priorMessages, unansweredFollowUp := coordGoalPromptContext(g)
 
-	for session.Steps < coordMaxDecisionsPerReview {
+	for session.Steps < maxSteps {
 		if s.handleRunCtxErr(ctx, g) {
 			return
 		}
 		session.Steps++
 		evidence := coordTruncateUTF8(session.Evidence, coordMaxEvidenceBytes)
+		memCtx, stepSV := s.assistantMemoryEvidence(g, activeGoal)
+		if memCtx != "" {
+			evidence = coordAppendEvidence(evidence, "memory", memCtx)
+		}
+		if len(stepSV) > 0 {
+			memSourceVersions = mergeSourceVersions(memSourceVersions, stepSV)
+			session.MemorySourceVersions = cloneSourceVersions(memSourceVersions)
+		}
 		profile := s.store.Profile()
 		if profile != "" || priorMessages != "" {
 			session.PrivateEvidence = true
 		}
-		hasPrivateContext := session.LocalEvidence || session.PrivateEvidence || g.Result != "" || len(g.History) > 0
+		privateEvidence := session.PrivateEvidence || memCtx != ""
+		hasPrivateContext := session.LocalEvidence || privateEvidence || g.Result != "" || len(g.History) > 0
 
 		stepCtx, cancel := context.WithTimeout(ctx, s.stepTimeout)
 		tools := plannerTools{
 			Profile:   profile,
 			Messages:  priorMessages,
 			Once:      g.Once,
-			Read:      g.Device && s.deviceToken != "",
+			Read:      g.Device && s.deviceToken != "" && !s.store.IsConnectionRevoked("device"),
 			Browse:    g.URL != "" && !hasPrivateContext,
 			Completed: session.Completed,
 		}
@@ -419,7 +620,20 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 				s.commitFailure(g.ID, g.Revision, "planner returned empty report")
 				return
 			}
-			if _, err := s.store.CommitReport(g.ID, g.Revision, text, evidence); err != nil {
+			var validateMemory func() error
+			if len(memSourceVersions) > 0 && s.memory != nil {
+				if mh, ok := memoryHandlerFromHTTP(s.memory); ok {
+					svSnapshot := cloneSourceVersions(memSourceVersions)
+					validateMemory = func() error {
+						return mh.CheckSourceVersions(svSnapshot)
+					}
+				}
+			}
+			if _, err := s.store.CommitReportWithSources(g.ID, g.Revision, text, evidence, memSourceVersions, validateMemory); err != nil {
+				if errors.Is(err, ErrStaleSource) {
+					s.commitFailure(g.ID, g.Revision, "review aborted: memory source changed or forgotten during review")
+					return
+				}
 				log.Printf("continuant: commit report for %s: %v", g.ID, err)
 			}
 			return
@@ -440,7 +654,7 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 				s.commitFailure(g.ID, g.Revision, fmt.Sprintf("cannot browse: %v", err))
 				return
 			}
-			if session.PrivateEvidence {
+			if privateEvidence {
 				s.commitFailure(g.ID, g.Revision, "cannot browse: model-selected browse is disabled when private context is present")
 				return
 			}
@@ -451,8 +665,8 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 				}
 				browseURL = g.URL
 			}
-			if session.Steps >= coordMaxDecisionsPerReview {
-				s.commitFailure(g.ID, g.Revision, fmt.Sprintf("review exceeded maximum %d decisions", coordMaxDecisionsPerReview))
+			if session.Steps >= maxSteps {
+				s.commitFailure(g.ID, g.Revision, fmt.Sprintf("review exceeded maximum %d decisions", maxSteps))
 				return
 			}
 			stepCtx, cancel := context.WithTimeout(ctx, s.stepTimeout)
@@ -467,10 +681,19 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 			}
 			session.Evidence = coordAppendEvidence(session.Evidence, "browse "+browseURL, pageText)
 			session.Completed = append(session.Completed, Decision{Action: "browse", Text: browseURL})
+			if applied, err := s.store.CheckpointSession(g.ID, g.Revision, session); err != nil {
+				log.Printf("continuant: checkpoint browse step for %s: %v", g.ID, err)
+			} else if !applied {
+				return
+			}
 
 		case "read":
 			if !g.Device {
 				s.commitFailure(g.ID, g.Revision, "cannot read: "+errDeviceNotAllowed.Error())
+				return
+			}
+			if s.store.IsConnectionRevoked("device") {
+				s.commitFailure(g.ID, g.Revision, "cannot read: device connection revoked")
 				return
 			}
 			if s.deviceToken == "" {
@@ -482,13 +705,13 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 				s.commitFailure(g.ID, g.Revision, fmt.Sprintf("cannot read: %v", err))
 				return
 			}
-			if session.Steps >= coordMaxDecisionsPerReview {
-				s.commitFailure(g.ID, g.Revision, fmt.Sprintf("review exceeded maximum %d decisions", coordMaxDecisionsPerReview))
+			if session.Steps >= maxSteps {
+				s.commitFailure(g.ID, g.Revision, fmt.Sprintf("review exceeded maximum %d decisions", maxSteps))
 				return
 			}
 			if _, _, err := s.store.CommitWaitingJob(g.ID, g.Revision, session, relPath); err != nil {
 				log.Printf("continuant: commit waiting job for %s: %v", g.ID, err)
-				if errors.Is(err, errDeviceNotAllowed) {
+				if errors.Is(err, errDeviceNotAllowed) || errors.Is(err, errConnectionRevoked) {
 					s.commitFailure(g.ID, g.Revision, fmt.Sprintf("cannot read: %v", err))
 				}
 			}
@@ -500,7 +723,120 @@ func (s *Server) runGoalReview(ctx context.Context, g GoalRecord) {
 		}
 	}
 
-	s.commitFailure(g.ID, g.Revision, fmt.Sprintf("review exceeded maximum %d decisions", coordMaxDecisionsPerReview))
+	s.commitFailure(g.ID, g.Revision, fmt.Sprintf("review exceeded maximum %d decisions", maxSteps))
+}
+
+type SpecialistTask struct {
+	Name   string
+	Budget int
+	Run    func(ctx context.Context, budget int) (summary string, usedSteps int, err error)
+}
+
+type SpecialistResult struct {
+	ID        string
+	Name      string
+	Committed bool
+	UsedSteps int
+	Summary   string
+	Err       error
+}
+
+// RunSpecialists executes bounded parallel specialists sharing the parent attempt's durable budget.
+// Parent cancellation, pause, or revision supersession immediately cancels all child contexts and
+// prevents stale specialist outputs from committing.
+func (s *Server) RunSpecialists(ctx context.Context, g GoalRecord, tasks []SpecialistTask) ([]SpecialistResult, error) {
+	if len(tasks) == 0 {
+		return nil, nil
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	maxConc := coordDefaultMaxSpecialists
+	if g.Attempt != nil && g.Attempt.MaxSpecialists > 0 {
+		maxConc = g.Attempt.MaxSpecialists
+	} else if g.MaxSpecialists > 0 {
+		maxConc = g.MaxSpecialists
+	}
+	sem := make(chan struct{}, maxConc)
+	results := make([]SpecialistResult, len(tasks))
+	var wg sync.WaitGroup
+
+	for i, task := range tasks {
+		if ctx.Err() != nil {
+			results[i] = SpecialistResult{Name: task.Name, Err: ctx.Err()}
+			continue
+		}
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+			results[i] = SpecialistResult{Name: task.Name, Err: ctx.Err()}
+			continue
+		}
+
+		budget := task.Budget
+		if budget <= 0 {
+			budget = 1
+		}
+		deadline := time.Time{}
+		if dl, ok := ctx.Deadline(); ok {
+			deadline = dl
+		}
+		sp, err := s.store.SpawnSpecialist(g.ID, g.Revision, task.Name, budget, deadline)
+		if err != nil {
+			<-sem
+			results[i] = SpecialistResult{Name: task.Name, Err: err}
+			continue
+		}
+
+		wg.Add(1)
+		go func(idx int, t SpecialistTask, attempt SpecialistAttempt) {
+			defer wg.Done()
+			defer func() { <-sem }()
+
+			spCtx, cancel := context.WithCancel(ctx)
+			defer cancel()
+			if !attempt.Deadline.IsZero() {
+				rem := attempt.Deadline.Sub(s.now().UTC())
+				if rem <= 0 {
+					_, _ = s.store.CompleteSpecialist(g.ID, g.Revision, attempt.ID, 0, "", "specialist deadline expired")
+					results[idx] = SpecialistResult{ID: attempt.ID, Name: t.Name, Err: errLeaseExpired}
+					return
+				}
+				var cancelTO context.CancelFunc
+				spCtx, cancelTO = context.WithTimeout(spCtx, rem)
+				defer cancelTO()
+			}
+
+			summary, used, runErr := t.Run(spCtx, attempt.Budget)
+			if used < 0 {
+				used = 0
+			}
+			if used > attempt.Budget {
+				used = attempt.Budget
+			}
+			errMsg := ""
+			if runErr != nil {
+				errMsg = runErr.Error()
+			}
+			committed, commitErr := s.store.CompleteSpecialist(g.ID, g.Revision, attempt.ID, used, summary, errMsg)
+			if runErr == nil && commitErr != nil {
+				runErr = commitErr
+			}
+			if !committed && runErr == nil {
+				runErr = errRunSuperseded
+			}
+			results[idx] = SpecialistResult{
+				ID:        attempt.ID,
+				Name:      t.Name,
+				Committed: committed,
+				UsedSteps: used,
+				Summary:   summary,
+				Err:       runErr,
+			}
+		}(i, task, sp)
+	}
+	wg.Wait()
+	return results, ctx.Err()
 }
 
 func (s *Server) commitFailure(id string, rev int64, msg string) {

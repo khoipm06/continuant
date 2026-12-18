@@ -450,6 +450,115 @@
     return out;
   }
 
+  function detectHandbackSignal(input) {
+    const info = input && typeof input === "object" ? input : {};
+    const rawUrl = String(info.url || "").toLowerCase();
+    const title = String(info.title || "").toLowerCase();
+    const text = String(info.text || "").toLowerCase();
+    const combined = `${title}\n${text}`;
+    let pathname = "";
+    try {
+      pathname = new URL(info.url || "").pathname.toLowerCase();
+    } catch (_) {
+      pathname = "";
+    }
+
+    if (info.hasCaptchaWidget === true) {
+      return { required: true, reason: "captcha" };
+    }
+    const captchaMarkers = [
+      "/cdn-cgi/challenge-platform",
+      "challenges.cloudflare.com",
+      "g-recaptcha",
+      "h-captcha",
+      "cf-turnstile",
+      "altcha-widget",
+      "verify you are human",
+      "please verify you are a human",
+      "are you a robot",
+      "i am not a robot",
+      "complete the captcha",
+      "solve the captcha",
+      "human verification",
+      "checking your browser before accessing"
+    ];
+    for (const marker of captchaMarkers) {
+      if (rawUrl.includes(marker) || combined.includes(marker)) {
+        return { required: true, reason: "captcha" };
+      }
+    }
+    if (title.includes("just a moment") && (text.includes("cloudflare") || text.includes("challenge"))) {
+      return { required: true, reason: "captcha" };
+    }
+
+    const mfaPaths = ["/mfa", "/2fa", "/two-factor", "/totp", "/webauthn", "/challenge/totp", "/verify-otp"];
+    for (const p of mfaPaths) {
+      if (pathname.includes(p)) {
+        return { required: true, reason: "mfa" };
+      }
+    }
+    const mfaMarkers = [
+      "two-factor authentication",
+      "2-step verification",
+      "enter verification code",
+      "enter your one-time code",
+      "enter the 6-digit code",
+      "authenticator app",
+      "use your security key",
+      "insert your security key",
+      "approve sign-in",
+      "duo push",
+      "verify with passkey",
+      "mfa challenge"
+    ];
+    for (const marker of mfaMarkers) {
+      if (combined.includes(marker)) {
+        return { required: true, reason: "mfa" };
+      }
+    }
+
+    if (info.hasPasswordInput === true) {
+      return { required: true, reason: "login" };
+    }
+    const loginPaths = ["/login", "/signin", "/sign-in", "/log-in", "/auth/login", "/oauth/authorize", "/oauth2/authorize", "/sso/login", "/accounts/login", "/session/new"];
+    for (const p of loginPaths) {
+      if (pathname === p || pathname.startsWith(`${p}/`)) {
+        return { required: true, reason: "login" };
+      }
+    }
+    const loginMarkers = [
+      "sign in to your account",
+      "log in to continue",
+      "sign in to continue",
+      "enter your password",
+      "forgot your password"
+    ];
+    for (const marker of loginMarkers) {
+      if (combined.includes(marker)) {
+        return { required: true, reason: "login" };
+      }
+    }
+
+    return { required: false, reason: "" };
+  }
+
+  function isOriginPermitted(origin, cfg, opening) {
+    if (!cfg || cfg.connected !== true || !origin) {
+      return false;
+    }
+    const granted = Array.isArray(cfg.grantedOrigins) ? cfg.grantedOrigins : [];
+    if (!granted.includes(origin)) {
+      return false;
+    }
+    if (opening) {
+      const openOrigins = Array.isArray(cfg.openOrigins) ? cfg.openOrigins : [];
+      if (!openOrigins.includes(origin)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   return {
     MIN_TOKEN_BYTES,
     MAX_SELECTED_TABS_HARD,
@@ -469,6 +578,8 @@
     cleanVisibleText,
     tokenizeQuery,
     selectRelevantTabs,
-    boundResultTabs
+    boundResultTabs,
+    detectHandbackSignal,
+    isOriginPermitted
   };
 });

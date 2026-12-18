@@ -9,6 +9,15 @@ import (
 	"time"
 )
 
+func testPrivateDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatalf("chmod temp dir: %v", err)
+	}
+	return dir
+}
+
 func TestStoreSingleInstanceAndPermissions(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "data")
 	base := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
@@ -66,7 +75,7 @@ func TestStoreSingleInstanceAndPermissions(t *testing.T) {
 }
 
 func TestStoreRestartRecovery(t *testing.T) {
-	dir := t.TempDir()
+	dir := testPrivateDir(t)
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return now }
 
@@ -167,7 +176,7 @@ func TestStoreRestartRecovery(t *testing.T) {
 }
 
 func TestStoreDuplicateReportsAndHistoryCap(t *testing.T) {
-	dir := t.TempDir()
+	dir := testPrivateDir(t)
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	s, err := openStore(dir, func() time.Time { return now })
 	if err != nil {
@@ -222,7 +231,7 @@ func TestStoreCorruptStateReturnsError(t *testing.T) {
 		{"missing_goal_id", `{"version":1,"goals":[{"goal":"x"}]}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := testPrivateDir(t)
 			if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte(tc.content), 0o600); err != nil {
 				t.Fatalf("write corrupt state: %v", err)
 			}
@@ -235,27 +244,24 @@ func TestStoreCorruptStateReturnsError(t *testing.T) {
 }
 
 func TestStoreExistingDirPermissionsAndSymlinkRejection(t *testing.T) {
-	t.Run("existing_0755_dir_preserved", func(t *testing.T) {
-		dir := t.TempDir()
-		if err := os.Chmod(dir, 0o755); err != nil {
-			t.Fatalf("chmod: %v", err)
-		}
+	t.Run("existing_0700_dir_preserved", func(t *testing.T) {
+		dir := testPrivateDir(t)
 		s, err := openStore(dir, nil)
 		if err != nil {
-			t.Fatalf("openStore on existing 0755 dir: %v", err)
+			t.Fatalf("openStore on existing 0700 dir: %v", err)
 		}
 		_ = s.Close()
 		info, err := os.Stat(dir)
 		if err != nil {
 			t.Fatalf("stat: %v", err)
 		}
-		if info.Mode().Perm() != 0o755 {
-			t.Fatalf("existing dir perm mutated to %04o, want 0755", info.Mode().Perm())
+		if info.Mode().Perm() != 0o700 {
+			t.Fatalf("existing dir perm mutated to %04o, want 0700", info.Mode().Perm())
 		}
 	})
 
-	t.Run("reject_group_and_world_writable_dir", func(t *testing.T) {
-		for _, mode := range []os.FileMode{0o775, 0o777} {
+	t.Run("reject_group_and_world_accessible_dir", func(t *testing.T) {
+		for _, mode := range []os.FileMode{0o755, 0o750, 0o775, 0o777} {
 			dir := t.TempDir()
 			if err := os.Chmod(dir, mode); err != nil {
 				t.Fatalf("chmod %04o: %v", mode, err)
@@ -270,6 +276,31 @@ func TestStoreExistingDirPermissionsAndSymlinkRejection(t *testing.T) {
 			}
 			if info.Mode().Perm() != mode {
 				t.Fatalf("rejected dir perm mutated from %04o to %04o", mode, info.Mode().Perm())
+			}
+		}
+	})
+
+	t.Run("reject_group_and_world_accessible_state_and_lock_files", func(t *testing.T) {
+		for _, name := range []string{"state.json", "continuant.lock"} {
+			for _, mode := range []os.FileMode{0o644, 0o640} {
+				dir := testPrivateDir(t)
+				s, err := openStore(dir, nil)
+				if err != nil {
+					t.Fatalf("openStore: %v", err)
+				}
+				if _, err := s.CreateGoal("perm-check", "", 300, false); err != nil {
+					_ = s.Close()
+					t.Fatalf("CreateGoal: %v", err)
+				}
+				_ = s.Close()
+				target := filepath.Join(dir, name)
+				if err := os.Chmod(target, mode); err != nil {
+					t.Fatalf("chmod %s %04o: %v", name, mode, err)
+				}
+				if s2, err := openStore(dir, nil); err == nil {
+					_ = s2.Close()
+					t.Fatalf("expected openStore to reject %s with mode %04o", name, mode)
+				}
 			}
 		}
 	})
@@ -339,7 +370,7 @@ func TestStoreExistingDirPermissionsAndSymlinkRejection(t *testing.T) {
 }
 
 func TestStoreStateSizeLimitAndBoundedHistoryReload(t *testing.T) {
-	dir := t.TempDir()
+	dir := testPrivateDir(t)
 	now := time.Date(2026, 12, 17, 13, 0, 0, 0, time.UTC)
 	s, err := openStore(dir, func() time.Time { return now })
 	if err != nil {
@@ -411,7 +442,7 @@ func TestStoreStateSizeLimitAndBoundedHistoryReload(t *testing.T) {
 }
 
 func TestStoreDeviceOptInAndGoalViewPendingNext(t *testing.T) {
-	dir := t.TempDir()
+	dir := testPrivateDir(t)
 	now := time.Date(2026, 12, 17, 14, 0, 0, 0, time.UTC)
 	s, err := openStore(dir, func() time.Time { return now })
 	if err != nil {
@@ -480,7 +511,7 @@ func TestStoreDeviceOptInAndGoalViewPendingNext(t *testing.T) {
 }
 
 func TestUnchangedEvidenceAcrossRestarts(t *testing.T) {
-	dir := t.TempDir()
+	dir := testPrivateDir(t)
 	now := time.Now()
 	for i, tc := range []struct {
 		page, report string
@@ -519,7 +550,7 @@ func TestUnchangedEvidenceAcrossRestarts(t *testing.T) {
 }
 
 func TestDeviceResumptionHasIndependentRevision(t *testing.T) {
-	db, err := openStore(t.TempDir(), nil)
+	db, err := openStore(testPrivateDir(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -556,7 +587,7 @@ func TestDeviceResumptionHasIndependentRevision(t *testing.T) {
 func TestFailedSaveReleasesClaim(t *testing.T) {
 	for _, action := range []string{"report", "wait", "read", "fail"} {
 		t.Run(action, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := testPrivateDir(t)
 			db, err := openStore(dir, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -603,7 +634,7 @@ func TestFailedSaveReleasesClaim(t *testing.T) {
 }
 
 func TestStoreOldStateDefaults(t *testing.T) {
-	dir := t.TempDir()
+	dir := testPrivateDir(t)
 	oldJSON := `{
   "version": 1,
   "goals": [
@@ -673,7 +704,7 @@ func TestStoreOldStateDefaults(t *testing.T) {
 }
 
 func TestStoreOnceCompletionFollowUpAndMessageBounds(t *testing.T) {
-	dir := t.TempDir()
+	dir := testPrivateDir(t)
 	now := time.Date(2026, 12, 17, 16, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return now }
 
@@ -789,7 +820,7 @@ func TestStoreOnceCompletionFollowUpAndMessageBounds(t *testing.T) {
 }
 
 func TestStoreGlobalPauseRevocationPersistenceAndIndividualPause(t *testing.T) {
-	dir := t.TempDir()
+	dir := testPrivateDir(t)
 	now := time.Date(2026, 12, 17, 17, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return now }
 
@@ -897,7 +928,7 @@ func TestStoreGlobalPauseRevocationPersistenceAndIndividualPause(t *testing.T) {
 
 func TestStoreCommitRetryWait(t *testing.T) {
 	now := time.Date(2026, 12, 17, 18, 0, 0, 0, time.UTC)
-	s, err := openStore(t.TempDir(), func() time.Time { return now })
+	s, err := openStore(testPrivateDir(t), func() time.Time { return now })
 	if err != nil {
 		t.Fatalf("openStore: %v", err)
 	}
@@ -953,7 +984,7 @@ func TestScheduledReportsKeepLastOwnerInstruction(t *testing.T) {
 }
 
 func TestStoreCommitInferenceRetrySessionBoundsAndGuards(t *testing.T) {
-	dir := t.TempDir()
+	dir := testPrivateDir(t)
 	now := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return now }
 
@@ -1088,4 +1119,256 @@ func TestStoreCommitInferenceRetrySessionBoundsAndGuards(t *testing.T) {
 		t.Fatalf("globally paused CommitInferenceRetry = (%v, %v), want (false, nil)", ok, err)
 	}
 	_ = s.Close()
+}
+
+func TestStoreDurableLeasesRevisionsBudgetsAndRecovery(t *testing.T) {
+	dir := testPrivateDir(t)
+	now := time.Date(2026, 12, 18, 16, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+
+	s1, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("openStore 1: %v", err)
+	}
+
+	g, err := s1.CreateGoalWithOptions("Track budget and leases", "https://example.org/item", 0, GoalOptions{
+		Once:           true,
+		Device:         true,
+		MaxSteps:       5,
+		MaxSpecialists: 2,
+		Deadline:       now.Add(10 * time.Minute),
+	})
+	if err != nil {
+		t.Fatalf("CreateGoalWithOptions: %v", err)
+	}
+
+	rec, ok, err := s1.ClaimDueGoalWithAttempt(3*time.Minute, 30*time.Second)
+	if err != nil || !ok || rec.Attempt == nil {
+		t.Fatalf("ClaimDueGoalWithAttempt: ok=%v err=%v attempt=%+v", ok, err, rec.Attempt)
+	}
+	if rec.Attempt.MaxSteps != 5 || rec.Attempt.RemainingBudget != 5 {
+		t.Fatalf("attempt budget = %+v, want max=5 remaining=5", rec.Attempt)
+	}
+
+	// Checkpoint 2 steps and acquire a durable non-read lease with dispatch key surviving restart.
+	if applied, err := s1.CheckpointSession(rec.ID, rec.Revision, ReviewSession{
+		Steps:          2,
+		Evidence:       "checkpointed-evidence",
+		InitialFetched: true,
+	}); err != nil || !applied {
+		t.Fatalf("CheckpointSession: applied=%v err=%v", applied, err)
+	}
+
+	lease1, err := s1.AcquireLease("lease-dispatch-1", "dispatch", rec.ID, "dk-unique-1", "worker-A", rec.Revision, time.Minute, now.Add(5*time.Minute))
+	if err != nil {
+		t.Fatalf("AcquireLease: %v", err)
+	}
+	if lease1.DispatchKey != "dk-unique-1" {
+		t.Fatalf("DispatchKey = %q, want dk-unique-1", lease1.DispatchKey)
+	}
+
+	// Simulate abrupt restart while running (do NOT finish review).
+	if err := s1.Close(); err != nil {
+		t.Fatalf("Close 1: %v", err)
+	}
+
+	// Advance 20s (< 1m lease, < 3m attempt deadline) and reopen.
+	now = now.Add(20 * time.Second)
+	s2, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("openStore 2: %v", err)
+	}
+	// Before Recover, unexpired durable lease cannot be acquired by another worker.
+	if _, err := s2.AcquireLease("lease-dispatch-1", "dispatch", rec.ID, "dk-unique-1", "worker-B", rec.Revision, time.Minute, now.Add(5*time.Minute)); !errors.Is(err, errLeaseActive) {
+		t.Fatalf("unexpired durable lease across restart: got %v, want errLeaseActive", err)
+	}
+
+	// A separate standalone durable lease (not bound to the crashed goal revision) stays active across Recover.
+	if _, err := s2.AcquireLease("lease-standalone", "session", "", "dk-standalone", "worker-A", 1, time.Minute, now.Add(5*time.Minute)); err != nil {
+		t.Fatalf("AcquireLease standalone: %v", err)
+	}
+	if err := s2.Recover(true); err != nil {
+		t.Fatalf("Recover 2: %v", err)
+	}
+	if _, err := s2.AcquireLease("lease-standalone", "session", "", "dk-standalone", "worker-B", 1, time.Minute, now.Add(5*time.Minute)); !errors.Is(err, errLeaseActive) {
+		t.Fatalf("standalone lease after Recover: got %v, want errLeaseActive", err)
+	}
+
+	// Crashed running goal had its revision incremented and preserved its 2-step checkpointed budget.
+	if minRev := s2.MinRevision(rec.ID); minRev <= rec.Revision {
+		t.Fatalf("MinRevision = %d, want > %d", minRev, rec.Revision)
+	}
+	// Goal-bound lease from old crashed revision was revoked on Recover.
+	if _, err := s2.AcquireLease("lease-dispatch-1", "dispatch", rec.ID, "dk-unique-1", "worker-B", rec.Revision, time.Minute, now.Add(5*time.Minute)); !errors.Is(err, errLeaseRevoked) {
+		t.Fatalf("revoked goal lease after Recover: got %v, want errLeaseRevoked", err)
+	}
+
+	rec2, ok, err := s2.ClaimDueGoalWithAttempt(3*time.Minute, 30*time.Second)
+	if err != nil || !ok {
+		t.Fatalf("ClaimDueGoalWithAttempt 2: ok=%v err=%v", ok, err)
+	}
+	if rec2.Session == nil || rec2.Session.Steps != 2 || rec2.Session.Evidence != "checkpointed-evidence" {
+		t.Fatalf("lost checkpointed session across crash: %+v", rec2.Session)
+	}
+	if rec2.Attempt == nil || rec2.Attempt.RemainingBudget != 3 {
+		t.Fatalf("attempt remaining budget = %+v, want 3", rec2.Attempt)
+	}
+
+	// Specialists share remaining parent budget (3 steps) and enforce MaxSpecialists=2.
+	sp1, err := s2.SpawnSpecialist(rec2.ID, rec2.Revision, "spec-1", 2, time.Time{})
+	if err != nil {
+		t.Fatalf("SpawnSpecialist 1: %v", err)
+	}
+	sp2, err := s2.SpawnSpecialist(rec2.ID, rec2.Revision, "spec-2", 1, time.Time{})
+	if err != nil {
+		t.Fatalf("SpawnSpecialist 2: %v", err)
+	}
+	if _, err := s2.SpawnSpecialist(rec2.ID, rec2.Revision, "spec-3-overbudget", 1, time.Time{}); !errors.Is(err, errBudgetExhausted) {
+		t.Fatalf("over-budget specialist: got %v, want errBudgetExhausted", err)
+	}
+	// Complete sp1 using only 1 of its 2 reserved steps -> 1 step returns to parent budget.
+	if ok, err := s2.CompleteSpecialist(rec2.ID, rec2.Revision, sp1.ID, 1, "done-1", ""); err != nil || !ok {
+		t.Fatalf("CompleteSpecialist 1: ok=%v err=%v", ok, err)
+	}
+	if ok, err := s2.CompleteSpecialist(rec2.ID, rec2.Revision, sp2.ID, 1, "done-2", ""); err != nil || !ok {
+		t.Fatalf("CompleteSpecialist 2: ok=%v err=%v", ok, err)
+	}
+	savedRec, _ := s2.GetGoalRecord(rec2.ID)
+	if savedRec.Attempt.RemainingBudget != 1 || savedRec.Attempt.UsedSteps != 4 {
+		t.Fatalf("shared budget accounting = %+v, want remaining=1 used=4", savedRec.Attempt)
+	}
+
+	// Pause persists cancellation floor across restart even after DeleteGoal.
+	if _, err := s2.DeleteGoal(g.ID); err != nil {
+		t.Fatalf("DeleteGoal: %v", err)
+	}
+	if err := s2.Close(); err != nil {
+		t.Fatalf("Close 2: %v", err)
+	}
+	s3, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("openStore 3: %v", err)
+	}
+	defer s3.Close()
+	if minRev := s3.MinRevision(g.ID); minRev <= rec2.Revision {
+		t.Fatalf("deleted goal cancellation floor lost across restart: minRev=%d want > %d", minRev, rec2.Revision)
+	}
+}
+
+func TestStoreRecoverExpiresOverdueRunningAttemptAndDeviceJobDeadline(t *testing.T) {
+	dir := testPrivateDir(t)
+	now := time.Date(2026, 12, 18, 17, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+
+	s1, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("openStore: %v", err)
+	}
+	gRun, _ := s1.CreateGoalWithOptions("overdue-running", "", 0, GoalOptions{Once: true})
+	gDev, _ := s1.CreateGoalWithOptions("overdue-device", "", 0, GoalOptions{Once: true, Device: true, Deadline: now.Add(2 * time.Minute)})
+
+	recRun, ok, err := s1.ClaimDueGoalWithAttempt(time.Minute, 10*time.Second)
+	if err != nil || !ok {
+		t.Fatalf("claim 1: %v %v", ok, err)
+	}
+	recDev, ok, err := s1.ClaimDueGoalWithAttempt(time.Minute, 10*time.Second)
+	if err != nil || !ok {
+		t.Fatalf("claim 2: %v %v", ok, err)
+	}
+	if recRun.ID != gRun.ID {
+		recRun, recDev = recDev, recRun
+	}
+	if _, ok, err := s1.CommitWaitingJob(recDev.ID, recDev.Revision, ReviewSession{Steps: 1}, "notes.md"); err != nil || !ok {
+		t.Fatalf("CommitWaitingJob: %v %v", ok, err)
+	}
+	_ = s1.Close()
+
+	// Advance past both the 1m running attempt deadline and 2m device deadline.
+	now = now.Add(3 * time.Minute)
+	s2, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("openStore 2: %v", err)
+	}
+	defer s2.Close()
+	if err := s2.Recover(true); err != nil {
+		t.Fatalf("Recover: %v", err)
+	}
+	byID := map[string]GoalView{}
+	for _, g := range s2.ListGoals() {
+		byID[g.ID] = g
+	}
+	if byID[gRun.ID].State != coordStateFailed || !strings.Contains(byID[gRun.ID].Error, "deadline expired") {
+		t.Fatalf("overdue running goal = %+v, want failed with deadline expired", byID[gRun.ID])
+	}
+	if byID[gDev.ID].State != coordStateFailed || !strings.Contains(byID[gDev.ID].Error, "deadline expired") {
+		t.Fatalf("overdue device goal = %+v, want failed with deadline expired", byID[gDev.ID])
+	}
+}
+
+func TestStoreCommitReportWithSourcesAndScrubAcrossRestart(t *testing.T) {
+	dir := testPrivateDir(t)
+	now := time.Date(2026, 12, 18, 18, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+
+	s1, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("openStore 1: %v", err)
+	}
+	g, err := s1.CreateGoalWithOptions("Summarize project status", "", 300, GoalOptions{Workspace: "work"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, ok, err := s1.ClaimDueGoal()
+	if err != nil || !ok {
+		t.Fatalf("ClaimDueGoal: %v %v", ok, err)
+	}
+
+	// Validation failure must abort without persisting stale report.
+	sv := map[string]uint64{"entry:mem-secret": 1, "src:work:notes": 1}
+	applied, err := s1.CommitReportWithSources(rec.ID, rec.Revision, "FORGOTTEN_FACT_ALPHA", "ev", sv, func() error {
+		return ErrStaleSource
+	})
+	if !errors.Is(err, ErrStaleSource) || applied {
+		t.Fatalf("stale validate = (%v, %v), want (false, ErrStaleSource)", applied, err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "state.json"))
+	if strings.Contains(string(raw), "FORGOTTEN_FACT_ALPHA") {
+		t.Fatal("aborted stale report leaked into state.json")
+	}
+
+	// Successful commit persists report + SourceVersions on disk.
+	applied, err = s1.CommitReportWithSources(rec.ID, rec.Revision, "Report citing SECRET_PROJECT_OMEGA", "ev", sv, func() error {
+		return nil
+	})
+	if err != nil || !applied {
+		t.Fatalf("CommitReportWithSources: %v %v", applied, err)
+	}
+	_ = s1.Close()
+
+	// Reopen across restart and scrub forgotten memory source.
+	s2, err := openStore(dir, clock)
+	if err != nil {
+		t.Fatalf("openStore 2: %v", err)
+	}
+	defer s2.Close()
+	scrubbed, _, err := s2.ScrubMemorySources(map[string]struct{}{"entry:mem-secret": {}})
+	if err != nil || scrubbed != 1 {
+		t.Fatalf("ScrubMemorySources = (%d, %v), want (1, nil)", scrubbed, err)
+	}
+	rawAfter, err := os.ReadFile(filepath.Join(dir, "state.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rawAfter), "SECRET_PROJECT_OMEGA") {
+		t.Fatalf("state.json still contains forgotten report after scrub: %s", string(rawAfter))
+	}
+	got, ok := s2.GetGoalRecord(g.ID)
+	if !ok || got.Result != "" || len(got.History) != 0 {
+		t.Fatalf("scrubbed goal = %+v, want empty Result and History", got)
+	}
+	for _, m := range got.Messages {
+		if strings.Contains(m.Text, "SECRET_PROJECT_OMEGA") {
+			t.Fatalf("scrubbed goal message leaked forgotten text: %+v", m)
+		}
+	}
 }

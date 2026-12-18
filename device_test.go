@@ -1051,3 +1051,380 @@ func TestDeviceSanitizedRetryDiagnosticsAndCLIHelp(t *testing.T) {
 		t.Errorf("expected usage on invalid flag, got:\n%s", badFlagBuf.String())
 	}
 }
+
+func TestDeviceDesktopRelayFailClosedDisconnectAndReplacement(t *testing.T) {
+	now := time.Date(2026, 12, 18, 11, 30, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	hub := NewOwnerControlHub(clock)
+	driver := newTestClientDesktopDriver("laptop-relay-1", "Owner Laptop")
+
+	var pollCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+deviceTestToken {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path != "/api/device/desktop/poll" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		switch pollCalls.Add(1) {
+		case 1:
+			_ = json.NewEncoder(w).Encode(DeviceDesktopBatch{
+				SessionID:    "sess-1",
+				ConnectionID: "desk:laptop",
+				AccountID:    "acct-owner",
+				TargetID:     "laptop-relay-1",
+				Generation:   1,
+				Events: []DesktopInputEvent{
+					{Kind: DesktopInputMouseDown, X: 10, Y: 10, Button: "left"},
+					{Kind: DesktopInputMouseMove, X: 20, Y: 10},
+					{Kind: DesktopInputMouseMove, X: 30, Y: 10},
+				},
+			})
+		case 2:
+			// Server reports stale/revoked session via 409 Conflict.
+			w.WriteHeader(http.StatusConflict)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer srv.Close()
+
+	relay, err := NewDeviceDesktopRelay(DeviceDesktopRelayConfig{
+		ServerURL:    srv.URL,
+		Token:        deviceTestToken,
+		ConnectionID: "desk:laptop",
+		AccountID:    "acct-owner",
+		TargetID:     "laptop-relay-1",
+		Generation:   1,
+		Driver:       driver,
+		ControlGate:  hub,
+		HTTPClient:   srv.Client(),
+		Now:          clock,
+	})
+	if err != nil {
+		t.Fatalf("NewDeviceDesktopRelay: %v", err)
+	}
+	defer relay.Close()
+
+	// Fail closed before owner controls authorized and before Enable().
+	if err := relay.Enable(); !errors.Is(err, ErrOwnerControlsUnauthorized) {
+		t.Fatalf("Enable before owner auth = %v, want ErrOwnerControlsUnauthorized", err)
+	}
+	if _, err := relay.PollAndExecuteOnce(context.Background()); !errors.Is(err, ErrOwnerControlsUnauthorized) {
+		t.Fatalf("Poll before Enable = %v, want ErrOwnerControlsUnauthorized", err)
+	}
+
+	if _, err := hub.Authorize(OwnerControlAuthConfig{
+		OwnerID:         "owner-1",
+		ControlID:       "ctrl-relay",
+		ActivityVisible: true,
+		StopArmed:       true,
+		HandbackReady:   true,
+		SelectedTarget:  "laptop-relay-1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := relay.Enable(); err != nil {
+		t.Fatalf("Enable after owner auth: %v", err)
+	}
+
+	// Poll 1: delivers 3 events cleanly; mouse button is now held!
+	sent, err := relay.PollAndExecuteOnce(context.Background())
+	if err != nil || sent != 3 {
+		t.Fatalf("Poll 1 = (%d, %v), want (3, nil)", sent, err)
+	}
+	heldBtns, _, _ := driver.HeldState()
+	if heldBtns != 1 {
+		t.Fatalf("expected 1 held mouse button before disconnect/revoke, got %d", heldBtns)
+	}
+
+	// Poll 2: server returns 409 -> immediately halts AND releases held mouse button!
+	if _, err := relay.PollAndExecuteOnce(context.Background()); !errors.Is(err, ErrSessionRevoked) {
+		t.Fatalf("Poll 2 on 409 = %v, want ErrSessionRevoked", err)
+	}
+	heldBtns, _, releases := driver.HeldState()
+	if heldBtns != 0 || releases == 0 {
+		t.Fatalf("expected held button released on 409, got held=%d releases=%d", heldBtns, releases)
+	}
+
+	// Re-enable and verify mismatched generation (account replacement) executes ZERO events!
+	if err := relay.Enable(); err != nil {
+		t.Fatal(err)
+	}
+	sent, err = relay.ExecuteBatch(context.Background(), DeviceDesktopBatch{
+		SessionID:    "sess-2",
+		ConnectionID: "desk:laptop",
+		AccountID:    "acct-owner",
+		TargetID:     "laptop-relay-1",
+		Generation:   2, // generation drift!
+		Events: []DesktopInputEvent{
+			{Kind: DesktopInputMouseClick, X: 5, Y: 5, Button: "left"},
+		},
+	})
+	if !errors.Is(err, ErrTargetReplaced) || sent != 0 {
+		t.Fatalf("stale generation batch = (%d, %v), want (0, ErrTargetReplaced)", sent, err)
+	}
+
+	// Re-enable and verify mid-batch disconnect stops mouse input immediately!
+	if err := relay.Enable(); err != nil {
+		t.Fatal(err)
+	}
+	var hookCount int
+	driver.sendHook = func(_ context.Context, _ DesktopInputEvent) error {
+		hookCount++
+		if hookCount == 2 {
+			driver.SetConnected(false)
+			relay.Disconnect("network dropped mid-drag")
+		}
+		return nil
+	}
+	sent, err = relay.ExecuteBatch(context.Background(), DeviceDesktopBatch{
+		SessionID:    "sess-3",
+		ConnectionID: "desk:laptop",
+		AccountID:    "acct-owner",
+		TargetID:     "laptop-relay-1",
+		Generation:   1,
+		Events: []DesktopInputEvent{
+			{Kind: DesktopInputMouseDown, X: 1, Y: 1, Button: "left"},
+			{Kind: DesktopInputMouseMove, X: 2, Y: 1},
+			{Kind: DesktopInputMouseMove, X: 3, Y: 1},
+			{Kind: DesktopInputMouseMove, X: 4, Y: 1},
+		},
+	})
+	if !errors.Is(err, ErrDesktopDisconnected) || sent != 1 {
+		t.Fatalf("mid-batch disconnect = (%d, %v), want (1, ErrDesktopDisconnected)", sent, err)
+	}
+	heldBtns, _, _ = driver.HeldState()
+	if heldBtns != 0 {
+		t.Fatalf("held buttons after mid-batch disconnect = %d, want 0", heldBtns)
+	}
+}
+
+func TestDeviceAmbientReporterLocalMinimizationAndRevocation(t *testing.T) {
+	now := time.Date(2026, 12, 18, 11, 45, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	hub := NewOwnerControlHub(clock)
+	if _, err := hub.Authorize(OwnerControlAuthConfig{
+		OwnerID:         "owner-1",
+		ControlID:       "ctrl-dev-amb",
+		ActivityVisible: true,
+		StopArmed:       true,
+		HandbackReady:   true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	collector := NewAmbientCollector(AmbientConfig{
+		DeviceID:    "laptop-1",
+		ControlGate: hub,
+		Now:         clock,
+	})
+	defer collector.Close()
+
+	receiver := NewAmbientBatchReceiver(hub)
+	if err := receiver.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+
+	var receivedBodies []string
+	var bodyMu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+deviceTestToken {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		raw, _ := io.ReadAll(r.Body)
+		bodyMu.Lock()
+		receivedBodies = append(receivedBodies, string(raw))
+		bodyMu.Unlock()
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+		receiver.Handler().ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+
+	reporter, err := NewDeviceAmbientReporter(DeviceAmbientReporterConfig{
+		ServerURL:  srv.URL,
+		Token:      deviceTestToken,
+		Collector:  collector,
+		HTTPClient: srv.Client(),
+	})
+	if err != nil {
+		t.Fatalf("NewDeviceAmbientReporter: %v", err)
+	}
+
+	// Disabled by default: zero events accepted or posted.
+	if err := reporter.Observe(AmbientRawEvent{Source: AmbientSourceApp, AppName: "terminal"}); !errors.Is(err, ErrAmbientDisabled) {
+		t.Fatalf("observe while disabled = %v, want ErrAmbientDisabled", err)
+	}
+
+	if err := collector.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := collector.SetSourceOptIn(AmbientSourceProject, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := collector.SetSourceOptIn(AmbientSourceDocumentChanges, true); err != nil {
+		t.Fatal(err)
+	}
+
+	// Sensitive browser title & health events are rejected locally BEFORE reaching the server!
+	_ = reporter.Observe(AmbientRawEvent{Source: AmbientSourceActiveWindow, AppName: "Chrome", BrowserTitle: "Secret Bank Tab"})
+	_ = reporter.Observe(AmbientRawEvent{Source: AmbientSourceProject, ProjectPath: "/home/owner/code/continuant"})
+	_ = reporter.Observe(AmbientRawEvent{
+		Source:       AmbientSourceDocumentChanges,
+		ProjectPath:  "/home/owner/code/continuant",
+		DocumentPath: "/home/owner/code/continuant/notes.md",
+		DocumentBody: "RAW_LOCAL_BODY_NEVER_TRANSMITTED",
+	})
+
+	posted, err := reporter.FlushAndPost(context.Background())
+	if err != nil || posted != 2 {
+		t.Fatalf("FlushAndPost = (%d, %v), want (2, nil)", posted, err)
+	}
+
+	bodyMu.Lock()
+	wirePayload := strings.Join(receivedBodies, "\n")
+	bodyMu.Unlock()
+	for _, forbidden := range []string{"Secret Bank Tab", "/home/owner/code", "RAW_LOCAL_BODY", deviceTestToken} {
+		if strings.Contains(wirePayload, forbidden) {
+			t.Fatalf("device ambient upload leaked forbidden data %q:\n%s", forbidden, wirePayload)
+		}
+	}
+	if len(receiver.Batches()) != 1 || len(receiver.Batches()[0].Buckets) != 2 {
+		t.Fatalf("unexpected receiver batches: %+v", receiver.Batches())
+	}
+
+	// Server disables ambient receiver -> next post returns 409 + X-Continuant-Ambient-Revoke: all,
+	// automatically disabling the local device collector!
+	if err := receiver.SetEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	if err := reporter.Observe(AmbientRawEvent{Source: AmbientSourceProject, ProjectPath: "/home/owner/code/continuant"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reporter.FlushAndPost(context.Background()); !errors.Is(err, ErrAmbientDisabled) {
+		t.Fatalf("FlushAndPost when server disabled = %v, want ErrAmbientDisabled", err)
+	}
+	enabled, _, _ := collector.Status()
+	if enabled {
+		t.Fatal("device ambient collector must auto-disable after server revoke/409")
+	}
+}
+
+// Regression for P1 #13: concurrent AmbientBatchReceiver.Batches() readers and RevokeSource()
+// writers MUST NOT race on shared Buckets backing arrays or bucket maps/slices.
+func TestAmbientBatchReceiverConcurrentBatchesAndRevokeSourceRace(t *testing.T) {
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	hub := NewOwnerControlHub(func() time.Time { return now })
+	if _, err := hub.Authorize(OwnerControlAuthConfig{
+		OwnerID:         "owner-1",
+		ControlID:       "ctrl-recv-race",
+		ActivityVisible: true,
+		StopArmed:       true,
+		HandbackReady:   true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	receiver := NewAmbientBatchReceiver(hub)
+	if err := receiver.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+
+	postBatch := func() {
+		payload, err := json.Marshal(AmbientBatch{
+			DeviceID:    "laptop-race",
+			GeneratedAt: now,
+			Buckets: []AmbientAggregateBucket{
+				{
+					WindowStart:   now,
+					WindowEnd:     now.Add(15 * time.Minute),
+					Source:        AmbientSourceApp,
+					SourceVersion: 1,
+					App:           "editor",
+					EventCount:    3,
+				},
+				{
+					WindowStart:    now,
+					WindowEnd:      now.Add(15 * time.Minute),
+					Source:         AmbientSourceDocumentChanges,
+					SourceVersion:  1,
+					Project:        "continuant",
+					FileExtensions: map[string]int{".go": 2, ".md": 1},
+					EventCount:     3,
+				},
+				{
+					WindowStart:   now,
+					WindowEnd:     now.Add(15 * time.Minute),
+					Source:        AmbientSourceProject,
+					SourceVersion: 1,
+					Project:       "continuant",
+					EventCount:    1,
+				},
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/device/ambient", bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		receiver.Handler().ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("POST /api/device/ambient = %d %s", w.Code, w.Body.String())
+		}
+	}
+
+	postBatch()
+	// Snapshot before revoke must remain immutable even after RevokeSource runs!
+	before := receiver.Batches()
+	if len(before) != 1 || len(before[0].Buckets) != 3 {
+		t.Fatalf("expected 1 batch with 3 buckets before revoke, got %+v", before)
+	}
+	receiver.RevokeSource(AmbientSourceDocumentChanges)
+	if len(before[0].Buckets) != 3 || before[0].Buckets[1].Source != AmbientSourceDocumentChanges {
+		t.Fatalf("RevokeSource mutated previously returned Batches() snapshot: %+v", before[0].Buckets)
+	}
+	receiver.AllowSource(AmbientSourceDocumentChanges)
+
+	var wg sync.WaitGroup
+	for g := 0; g < 4; g++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 50; i++ {
+				batches := receiver.Batches()
+				for _, batch := range batches {
+					for _, b := range batch.Buckets {
+						_ = b.Source
+						_ = b.EventCount
+						for ext, cnt := range b.FileExtensions {
+							_ = ext
+							_ = cnt
+						}
+						for _, cls := range b.SensitiveClasses {
+							_ = cls
+						}
+					}
+				}
+			}
+		}()
+	}
+	for g := 0; g < 2; g++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			for i := 0; i < 40; i++ {
+				if id%2 == 0 {
+					receiver.RevokeSource(AmbientSourceDocumentChanges)
+					receiver.AllowSource(AmbientSourceDocumentChanges)
+				} else {
+					postBatch()
+				}
+			}
+		}(g)
+	}
+	wg.Wait()
+}
