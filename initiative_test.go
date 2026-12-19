@@ -148,6 +148,7 @@ func TestSC6DuplicateEmailsDeadlineChangeAmbiguityFocusSuppressionAndPolicyDraft
 	if err != nil {
 		t.Fatal(err)
 	}
+	ps.SetClock(func() time.Time { return now })
 	if _, err := ps.BindConnection("mail", "acct-1", "Work Mail", "server", "https://mail.example.test"); err != nil {
 		t.Fatal(err)
 	}
@@ -198,6 +199,7 @@ func TestSC6DraftBlockedAfterApprovalOnSourceForgetOrConnectionReplace(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
+	ps.SetClock(func() time.Time { return now })
 	if _, err := ps.BindConnection("mail", "acct-1", "Mail", "server", "https://mail.example.test"); err != nil {
 		t.Fatal(err)
 	}
@@ -1066,6 +1068,7 @@ func TestInitiativeDraftSendFailClosedAndVerifyEffect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ps.SetClock(func() time.Time { return now })
 	if _, err := ps.BindConnection("mail", "acct-1", "Mail", "server", "https://mail.example.test"); err != nil {
 		t.Fatal(err)
 	}

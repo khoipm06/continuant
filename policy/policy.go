@@ -317,6 +317,17 @@ func Open(path string) (*Store, error) {
 	return st, nil
 }
 
+// SetClock overrides the clock used for approval/grant expiry checks and receipt timestamps.
+func (s *Store) SetClock(fn func() time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if fn == nil {
+		s.now = time.Now
+		return
+	}
+	s.now = fn
+}
+
 func isLegacyLogicalSourceKey(k string) bool {
 	hexPart, ok := strings.CutPrefix(k, "src:")
 	if !ok {

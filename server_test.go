@@ -2076,3 +2076,98 @@ func TestScheduledDeviceRefreshAfterConversationOnlyReply(t *testing.T) {
 		t.Fatalf("missing device job: %+v", v)
 	}
 }
+
+func TestParseBoolEnv(t *testing.T) {
+	const envKey = "CONTINUANT_TEST_BOOL_FLAG"
+	cases := []struct {
+		raw     string
+		want    bool
+		wantErr bool
+	}{
+		{"", false, false},
+		{"false", false, false},
+		{"0", false, false},
+		{"FALSE", false, false},
+		{"true", true, false},
+		{"1", true, false},
+		{" TRUE ", true, false},
+		{"yes", false, true},
+		{"2", false, true},
+	}
+	for _, tc := range cases {
+		t.Setenv(envKey, tc.raw)
+		got, err := parseBoolEnv(envKey)
+		if (err != nil) != tc.wantErr {
+			t.Fatalf("parseBoolEnv(%q) err=%v wantErr=%v", tc.raw, err, tc.wantErr)
+		}
+		if got != tc.want {
+			t.Fatalf("parseBoolEnv(%q) = %v, want %v", tc.raw, got, tc.want)
+		}
+	}
+}
+
+func TestServerConfigExternalPushAndProxyCookieFlags(t *testing.T) {
+	// Default ServerConfig must keep external push disabled (fail closed).
+	dbDefault, err := openStore(testPrivateDir(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dbDefault.Close()
+	srvDefault, err := newServer(dbDefault, ServerConfig{OwnerToken: testOwnerToken})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srvDefault.Close()
+
+	req := httptest.NewRequest(http.MethodGet, "/api/push/config", nil)
+	req.Header.Set("Authorization", "Bearer "+testOwnerToken)
+	rec := httptest.NewRecorder()
+	srvDefault.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("default GET /api/push/config = %d %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"external_push_allowed":false`) {
+		t.Fatalf("default config should keep external_push_allowed=false: %s", rec.Body.String())
+	}
+
+	// Explicit opt-in enables external push configuration and custom VAPID subject.
+	dbOptIn, err := openStore(testPrivateDir(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dbOptIn.Close()
+	srvOptIn, err := newServer(dbOptIn, ServerConfig{
+		OwnerToken:        testOwnerToken,
+		RPID:              "agent.example.org",
+		RPOrigins:         []string{"https://agent.example.org"},
+		TrustProxyHeaders: true,
+		AllowExternalPush: true,
+		PushSubject:       "https://agent.example.org",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srvOptIn.Close()
+
+	reqEnable := httptest.NewRequest(http.MethodPost, "/api/push/config", strings.NewReader(`{"dispatch_enabled":true}`))
+	reqEnable.Header.Set("Authorization", "Bearer "+testOwnerToken)
+	reqEnable.Header.Set("Content-Type", "application/json")
+	recEnable := httptest.NewRecorder()
+	srvOptIn.Handler().ServeHTTP(recEnable, reqEnable)
+	if recEnable.Code != http.StatusOK {
+		t.Fatalf("opt-in POST /api/push/config = %d %s", recEnable.Code, recEnable.Body.String())
+	}
+	if !strings.Contains(recEnable.Body.String(), `"external_push_allowed":true`) || !strings.Contains(recEnable.Body.String(), `"dispatch_enabled":true`) {
+		t.Fatalf("expected external_push_allowed and dispatch_enabled true: %s", recEnable.Body.String())
+	}
+
+	// Verify TrustProxyHeaders marks passkey logout/clear cookie Secure when X-Forwarded-Proto: https is set.
+	reqLogout := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+	reqLogout.Header.Set("X-Forwarded-Proto", "https")
+	recLogout := httptest.NewRecorder()
+	srvOptIn.Handler().ServeHTTP(recLogout, reqLogout)
+	cookies := recLogout.Result().Cookies()
+	if len(cookies) == 0 || !cookies[0].Secure {
+		t.Fatalf("expected Secure cookie when TrustProxyHeaders=true and X-Forwarded-Proto=https, got %+v", cookies)
+	}
+}

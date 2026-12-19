@@ -83,13 +83,25 @@ func runServe(args []string) error {
 		return fmt.Errorf("recover store: %w", err)
 	}
 
+	trustProxyHeaders, err := parseBoolEnv("CONTINUANT_TRUST_PROXY_HEADERS")
+	if err != nil {
+		return err
+	}
+	allowExternalPush, err := parseBoolEnv("CONTINUANT_ALLOW_EXTERNAL_PUSH")
+	if err != nil {
+		return err
+	}
+
 	srv, err := newServer(store, ServerConfig{
-		OwnerToken:   ownerToken,
-		DeviceToken:  deviceToken,
-		UIHTML:       embeddedIndexHTML,
-		ActivityHTML: embeddedActivityHTML,
-		RPID:         os.Getenv("CONTINUANT_RP_ID"),
-		RPOrigins:    splitCSVEnv(os.Getenv("CONTINUANT_RP_ORIGINS")),
+		OwnerToken:        ownerToken,
+		DeviceToken:       deviceToken,
+		UIHTML:            embeddedIndexHTML,
+		ActivityHTML:      embeddedActivityHTML,
+		RPID:              os.Getenv("CONTINUANT_RP_ID"),
+		RPOrigins:         splitCSVEnv(os.Getenv("CONTINUANT_RP_ORIGINS")),
+		TrustProxyHeaders: trustProxyHeaders,
+		AllowExternalPush: allowExternalPush,
+		PushSubject:       strings.TrimSpace(os.Getenv("CONTINUANT_PUSH_SUBJECT")),
 	})
 	if err != nil {
 		return err
@@ -151,4 +163,19 @@ func splitCSVEnv(raw string) []string {
 		}
 	}
 	return out
+}
+
+func parseBoolEnv(name string) (bool, error) {
+	raw := strings.TrimSpace(os.Getenv(name))
+	if raw == "" {
+		return false, nil
+	}
+	switch strings.ToLower(raw) {
+	case "1", "true":
+		return true, nil
+	case "0", "false":
+		return false, nil
+	default:
+		return false, fmt.Errorf("%s must be true, false, 1, or 0", name)
+	}
 }

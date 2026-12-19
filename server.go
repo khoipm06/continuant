@@ -36,6 +36,8 @@ type ServerConfig struct {
 	RPOrigins         []string
 	RequirePasskeyUV  bool
 	TrustProxyHeaders bool
+	AllowExternalPush bool
+	PushSubject       string
 	MaxConcurrent     int
 	JobLease          time.Duration
 	StepTimeout       time.Duration
@@ -189,6 +191,7 @@ func newServer(store *Store, cfg ServerConfig) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	actions.SetClock(nowFn)
 	redactionSecrets := []string{
 		cfg.OwnerToken,
 		cfg.DeviceToken,
@@ -358,7 +361,8 @@ func newServer(store *Store, cfg ServerConfig) (*Server, error) {
 		Passkeys:            passkeys,
 		RequirePasskeyUV:    cfg.RequirePasskeyUV,
 		TrustProxyHeaders:   cfg.TrustProxyHeaders,
-		AllowExternalPush:   false,
+		AllowExternalPush:   cfg.AllowExternalPush,
+		PushSubject:         cfg.PushSubject,
 		AllowedOrigins:      cfg.RPOrigins,
 		OnStopAll:           srv.emergencyStopAll,
 		OnRevokeSession:     srv.onMediaConnectionRevoked,

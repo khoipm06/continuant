@@ -25,6 +25,12 @@ Configure an OpenAI-compatible Chat Completions endpoint and a long, random owne
 | `CONTINUANT_DEVICE_TOKEN` | Optional pairing secret, distinct from the owner token, at least 24 printable ASCII bytes without spaces |
 | `CONTINUANT_BROWSER_TOKEN` | Optional browser pairing secret with the same length requirements, distinct from all other tokens |
 | `CONTINUANT_THINKING` | Optional `true` or `false` for providers supporting `chat_template_kwargs.enable_thinking` |
+| `CONTINUANT_RP_ID` | Optional WebAuthn passkey Relying Party ID (e.g. your private HTTPS hostname) |
+| `CONTINUANT_RP_ORIGINS` | Optional comma-separated allowed WebAuthn origins (e.g. `https://agent.example.org`) |
+| `CONTINUANT_TRUST_PROXY_HEADERS` | Optional `true`/`false` (default `false`); enable only behind a trusted loopback HTTPS reverse proxy so passkey cookies set `Secure` via `X-Forwarded-Proto: https` |
+| `CONTINUANT_ALLOW_EXTERNAL_PUSH` | Optional `true`/`false` (default `false`); enables opt-in RFC 8291 encrypted Web Push delivery |
+| `CONTINUANT_PUSH_SUBJECT` | Optional `https://` or `mailto:` VAPID subject URI when external Web Push is enabled |
+| `CONTINUANT_REHEARSAL_DIR` | Optional dedicated `0700` directory outside `-data` for isolated skill rehearsal workspaces |
 
 Run `./continuant serve`, open [the console](http://127.0.0.1:8080) and sign in with the owner token. Choose **Ask once** for a single answer. Choose **Scheduled** to check a page immediately and then every minute to seven days. For example, supply a project’s public release page and ask “Which supported platforms changed since the last report?”
 
